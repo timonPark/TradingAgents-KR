@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from tradingagents.backtest import iter_grid, run_backtest, summarize
+from tradingagents.backtest import iter_grid, pair_agent_ratings, run_backtest, summarize
 from tradingagents.memory import TradingMemoryLog
 from tradingagents.memory.settlement import Settlement
 
@@ -367,3 +367,94 @@ def test_a_ticker_or_date_given_twice_runs_and_settles_once(tmp_path):
     graph = _FakeGraph.instances[-1]
     assert graph.calls == [("NVDA", "2026-01-05")]
     assert graph.settled == ["NVDA"]
+
+
+# --- pairing settled entries with the agent ratings of their report (#223) ----
+
+def _report(results_dir, report_id, trade_date, agent_files):
+    """``results_dir/reports/<report_id>/`` 에 분석일 헤더와 에이전트 섹션 파일을 만든다."""
+    base = results_dir / "reports" / report_id
+    base.mkdir(parents=True)
+    header = ["# 분석 보고서", "- 등급: 매수"] + ([f"- 분석일: {trade_date}"] if trade_date else [])
+    (base / "complete_report.md").write_text("\n".join(header) + "\n", encoding="utf-8")
+    for relative, text in agent_files.items():
+        (base / relative).parent.mkdir(parents=True, exist_ok=True)
+        (base / relative).write_text(text, encoding="utf-8")
+
+
+def _settled(tmp_path, rows):
+    log = _log_with(tmp_path, [(t, d, DECISION, (0.05, 0.01)) for t, d in rows])
+    return TradingMemoryLog({"memory_log_path": str(log)}).load_entries()
+
+
+@pytest.mark.unit
+def test_a_settled_entry_gets_the_agent_ratings_of_its_report(tmp_path):
+    entries = _settled(tmp_path, [("005930", "2026-11-03")])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {
+        "1_analysts/market.md": "## 시장\n- 등급: 매수\n",
+        "1_analysts/news.md": "## 뉴스\n- 등급: 비중 축소\n",
+    })
+
+    pairs = pair_agent_ratings(entries, tmp_path)
+
+    assert [(e["ticker"], e["date"], r) for e, r in pairs.paired] == [
+        ("005930", "2026-11-03", {"market": "Buy", "news": "Underweight"}),
+    ]
+    assert pairs.unmatched == 0
+
+
+@pytest.mark.unit
+def test_the_newest_report_of_the_same_ticker_and_date_is_used(tmp_path):
+    entries = _settled(tmp_path, [("005930", "2026-11-03")])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {"1_analysts/market.md": "- 등급: 매도\n"})
+    _report(tmp_path, "005930_20261104_090000", "2026-11-03", {"1_analysts/market.md": "- 등급: 매수\n"})
+
+    [(_, ratings)] = pair_agent_ratings(entries, tmp_path).paired
+
+    assert ratings == {"market": "Buy"}
+
+
+@pytest.mark.unit
+def test_an_entry_without_a_report_is_counted_as_unmatched(tmp_path):
+    entries = _settled(tmp_path, [("005930", "2026-11-03"), ("000660", "2026-11-03")])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {})
+    # 분석일 헤더가 없는 리포트는 어느 항목의 것인지 알 수 없어 짝이 되지 않는다.
+    _report(tmp_path, "000660_20261103_150000", None, {"1_analysts/market.md": "- 등급: 매수\n"})
+
+    pairs = pair_agent_ratings(entries, tmp_path)
+
+    assert [e["ticker"] for e, _ in pairs.paired] == ["005930"]
+    assert pairs.unmatched == 1
+
+
+@pytest.mark.unit
+def test_an_agent_whose_rating_cannot_be_read_is_left_out(tmp_path):
+    entries = _settled(tmp_path, [("005930", "2026-11-03")])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {
+        "1_analysts/market.md": "- 등급: 매수\n",
+        "1_analysts/news.md": "등급을 적지 않은 글\n",
+    })
+
+    [(_, ratings)] = pair_agent_ratings(entries, tmp_path).paired
+
+    assert ratings == {"market": "Buy"}
+
+
+@pytest.mark.unit
+def test_pending_entries_are_not_paired_or_counted(tmp_path):
+    log = _log_with(tmp_path, [("005930", "2026-11-03", DECISION, None)])
+    entries = TradingMemoryLog({"memory_log_path": str(log)}).load_entries()
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {"1_analysts/market.md": "- 등급: 매수\n"})
+
+    pairs = pair_agent_ratings(entries, tmp_path)
+
+    assert pairs.paired == [] and pairs.unmatched == 0
+
+
+@pytest.mark.unit
+def test_no_reports_directory_means_every_settled_entry_is_unmatched(tmp_path):
+    entries = _settled(tmp_path, [("005930", "2026-11-03")])
+
+    pairs = pair_agent_ratings(entries, tmp_path / "nowhere")
+
+    assert pairs.paired == [] and pairs.unmatched == 1

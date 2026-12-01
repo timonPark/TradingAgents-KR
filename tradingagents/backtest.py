@@ -29,6 +29,12 @@ from tradingagents.dataflows.krx_calendar import is_trading_day
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.graph.trading_graph import TradingAgentsGraph
 from tradingagents.memory import TradingMemoryLog
+from tradingagents.report_tree import (
+    REPORT_ID_PATTERN,
+    read_agent_ratings,
+    read_header,
+    reports_root,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -243,3 +249,44 @@ def summarize(source: BacktestResult | str | Path) -> BacktestSummary:
                            pending=len(entries) - len(resolved) - unscored,
                            by_rating=by_rating, unscored=unscored,
                            holding=", ".join(sorted(windows)) or "the configured window")
+
+
+@dataclass
+class AgentRatingPairs:
+    """Settled entries joined with the agent ratings of their saved report (#223)."""
+    paired: list[tuple[dict, dict[str, str]]]
+    unmatched: int
+
+
+def pair_agent_ratings(entries: list[dict], results_dir: str | Path) -> AgentRatingPairs:
+    """Join each settled memory-log entry with the agent ratings of its report.
+
+    An entry knows only its ticker and analysis date, so a report is found by
+    those two. Re-running the same cell saves another report, and the log keeps
+    one entry per cell, so the newest report of a (ticker, date) is the one used.
+    A report whose header carries no analysis date cannot be placed and is
+    skipped. Agents whose rating cannot be read are left out of the mapping.
+    Pending entries have no outcome yet and are neither paired nor counted.
+    """
+    newest: dict[tuple[str, str], Path] = {}
+    root = reports_root(results_dir)
+    if root.is_dir():
+        # Names are ``ticker_YYYYMMDD_HHMMSS``: sorted, a later run overwrites an earlier one.
+        for report_dir in sorted(root.iterdir()):
+            match = REPORT_ID_PATTERN.match(report_dir.name)
+            if not match or not report_dir.is_dir():
+                continue
+            trade_date = read_header(report_dir / "complete_report.md")[1]
+            if trade_date:
+                newest[(match.group(1), trade_date)] = report_dir
+
+    paired, unmatched = [], 0
+    for entry in entries:
+        if entry["pending"]:
+            continue
+        report_dir = newest.get((entry["ticker"], entry["date"]))
+        if report_dir is None:
+            unmatched += 1
+        else:
+            paired.append((entry, read_agent_ratings(report_dir)))
+    return AgentRatingPairs(paired=paired, unmatched=unmatched)
