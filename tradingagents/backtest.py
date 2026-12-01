@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from tradingagents.agent_ratings import AGENT_REPORT_FILES
 from tradingagents.agents.rating import RATING_REVIEW
 from tradingagents.dataflows.date_window import get_current_date
 from tradingagents.dataflows.krx_calendar import is_trading_day
@@ -294,3 +295,24 @@ def pair_agent_ratings(entries: list[dict], results_dir: str | Path) -> AgentRat
             paired.append((entry, read_agent_ratings(report_dir)))
     return AgentRatingPairs(paired=paired, unmatched=unmatched)
 
+
+def score_agent_ratings(pairs: AgentRatingPairs) -> dict[str, dict[str, RatingScore]]:
+    """Score each agent's own ratings against the outcome of the call it fed (#224).
+
+    The rule is the final rating's: a call scores by the direction its rating
+    claims, and Hold claims none. An agent whose rating was not read for an
+    entry is simply not scored on it. Agents come in report order and ratings
+    from Buy to Sell, so the table reads the same from run to run.
+    """
+    alphas: dict[str, dict[str, list[float]]] = {}
+    for entry, ratings in pairs.paired:
+        alpha = _alpha(entry)
+        if alpha is None:
+            continue
+        for agent, rating in ratings.items():
+            alphas.setdefault(agent, {}).setdefault(rating, []).append(alpha)
+    return {
+        agent: {rating: _score(rating, alphas[agent][rating])
+                for rating in _DIRECTION if rating in alphas[agent]}
+        for agent in AGENT_REPORT_FILES if agent in alphas
+    }
