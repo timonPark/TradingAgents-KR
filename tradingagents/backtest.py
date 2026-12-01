@@ -218,6 +218,16 @@ def run_backtest(
     return result
 
 
+def _score(rating: str, alphas: list[float]) -> RatingScore:
+    """Score the alphas of the calls made with one rating, by the direction it claims."""
+    direction = _DIRECTION.get(rating, 0)
+    return RatingScore(
+        count=len(alphas),
+        hit_rate=(sum(a * direction > 0 for a in alphas) / len(alphas)) if direction else None,
+        mean_alpha=sum(alphas) / len(alphas),
+    )
+
+
 def summarize(source: BacktestResult | str | Path) -> BacktestSummary:
     """Score the settled decisions of a backtest, or of a memory log at a path, by rating."""
     if isinstance(source, BacktestResult):
@@ -232,15 +242,8 @@ def summarize(source: BacktestResult | str | Path) -> BacktestSummary:
     resolved = [(e, _alpha(e)) for e in entries
                 if not e["pending"] and e["rating"] != RATING_REVIEW]
     resolved = [(e, a) for e, a in resolved if a is not None]
-    by_rating: dict[str, RatingScore] = {}
-    for rating in dict.fromkeys(e["rating"] for e, _ in resolved):
-        alphas = [a for e, a in resolved if e["rating"] == rating]
-        direction = _DIRECTION.get(rating, 0)
-        by_rating[rating] = RatingScore(
-            count=len(alphas),
-            hit_rate=(sum(a * direction > 0 for a in alphas) / len(alphas)) if direction else None,
-            mean_alpha=sum(alphas) / len(alphas),
-        )
+    by_rating = {rating: _score(rating, [a for e, a in resolved if e["rating"] == rating])
+                 for rating in dict.fromkeys(e["rating"] for e, _ in resolved)}
     unscored = sum(1 for e in entries if e["rating"] == RATING_REVIEW)
     # Report the window the outcomes were actually measured over, from the log.
     windows = {f"{e['holding'][:-1]} trading days" for e, _ in resolved
@@ -290,3 +293,4 @@ def pair_agent_ratings(entries: list[dict], results_dir: str | Path) -> AgentRat
         else:
             paired.append((entry, read_agent_ratings(report_dir)))
     return AgentRatingPairs(paired=paired, unmatched=unmatched)
+
