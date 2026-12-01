@@ -10,7 +10,14 @@ from __future__ import annotations
 
 import pytest
 
-from tradingagents.backtest import iter_grid, pair_agent_ratings, run_backtest, summarize
+from tradingagents.backtest import (
+    AgentRatingPairs,
+    iter_grid,
+    pair_agent_ratings,
+    run_backtest,
+    score_agent_ratings,
+    summarize,
+)
 from tradingagents.memory import TradingMemoryLog
 from tradingagents.memory.settlement import Settlement
 
@@ -458,3 +465,66 @@ def test_no_reports_directory_means_every_settled_entry_is_unmatched(tmp_path):
     pairs = pair_agent_ratings(entries, tmp_path / "nowhere")
 
     assert pairs.paired == [] and pairs.unmatched == 1
+
+
+# --- scoring each agent's ratings (#224) --------------------------------------
+
+def _pairs(rows):
+    """(alpha, {에이전트: 등급}) 목록 → 정산된 항목과 짝지어진 결과."""
+    return AgentRatingPairs(
+        paired=[({"pending": False, "alpha": f"{alpha:+.1%}"}, ratings) for alpha, ratings in rows],
+        unmatched=0,
+    )
+
+
+@pytest.mark.unit
+def test_each_agent_is_scored_on_its_own_rating(tmp_path):
+    scores = score_agent_ratings(_pairs([
+        (0.04, {"market": "Buy", "news": "Sell"}),
+        (-0.02, {"market": "Buy", "news": "Sell"}),
+    ]))
+
+    assert scores["market"]["Buy"].count == 2
+    assert scores["market"]["Buy"].hit_rate == pytest.approx(0.5)
+    assert scores["market"]["Buy"].mean_alpha == pytest.approx(0.01)
+    assert scores["news"]["Sell"].hit_rate == pytest.approx(0.5)
+
+
+@pytest.mark.unit
+def test_agent_scoring_uses_the_same_direction_rule_as_the_final_rating(tmp_path):
+    scores = score_agent_ratings(_pairs([
+        (-0.03, {"bear": "Underweight", "bull": "Overweight", "neutral": "Hold"}),
+    ]))
+
+    assert scores["bear"]["Underweight"].hit_rate == 1.0   # 내려간 것을 맞힘
+    assert scores["bull"]["Overweight"].hit_rate == 0.0
+    assert scores["neutral"]["Hold"].hit_rate is None       # 방향을 주장하지 않음
+    assert scores["neutral"]["Hold"].mean_alpha == pytest.approx(-0.03)
+
+
+@pytest.mark.unit
+def test_an_agent_left_out_of_an_entry_is_not_scored_for_it(tmp_path):
+    scores = score_agent_ratings(_pairs([
+        (0.04, {"market": "Buy"}),
+        (0.02, {"market": "Buy", "news": "Buy"}),
+    ]))
+
+    assert scores["market"]["Buy"].count == 2
+    assert scores["news"]["Buy"].count == 1
+
+
+@pytest.mark.unit
+def test_agents_and_ratings_come_in_a_fixed_order(tmp_path):
+    scores = score_agent_ratings(_pairs([
+        (0.01, {"portfolio_manager": "Sell", "market": "Hold"}),
+        (0.01, {"portfolio_manager": "Buy", "market": "Buy"}),
+    ]))
+
+    # 에이전트는 리포트 순서(AGENT_REPORT_FILES), 등급은 매수 → 매도 순서.
+    assert list(scores) == ["market", "portfolio_manager"]
+    assert list(scores["portfolio_manager"]) == ["Buy", "Sell"]
+
+
+@pytest.mark.unit
+def test_no_pairs_means_no_scores(tmp_path):
+    assert score_agent_ratings(AgentRatingPairs(paired=[], unmatched=3)) == {}
