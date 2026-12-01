@@ -112,14 +112,9 @@ export default function ReportViewer() {
 			.catch(() => setStatus("error"));
 	}, [selected]);
 
-	const filesBySection = useMemo(() => {
-		if (!tree) return {} as Record<string, ReportFile[]>;
-		const buckets: Record<string, ReportFile[]> = {};
-		for (const file of tree.files) {
-			const section = sectionOf(file.path);
-			(buckets[section] ||= []).push(file);
-		}
-		return buckets;
+	const filesBySection = useMemo((): Partial<Record<string, ReportFile[]>> => {
+		if (!tree) return {};
+		return Object.groupBy(tree.files, (file) => sectionOf(file.path));
 	}, [tree]);
 
 	const sectionOrder = useMemo(() => {
