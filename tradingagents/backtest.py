@@ -198,11 +198,21 @@ def run_backtest(
         if progress:
             progress(index, len(todo), ticker, date)
         try:
-            graph.propagate(ticker, date, asset_type, portfolio=portfolio)
+            final_state, _ = graph.propagate(ticker, date, asset_type, portfolio=portfolio)
             result.cells_run += 1
         except Exception as exc:  # one unreachable vendor must not end the sweep
             logger.warning("Backtest cell %s %s failed: %s", ticker, date, exc)
             result.failures.append((ticker, date, str(exc)))
+            continue
+        # The agents' ratings live only in the report, so the sweep keeps one per
+        # cell to score them by (#225). Markdown is enough to read them; HTML is not
+        # written. The decision is already in the log, so a failed save loses only
+        # this cell's agent scores.
+        try:
+            graph.save_reports(final_state, ticker, html=False)
+        except Exception as exc:
+            logger.warning("Saving the report of %s %s failed: %s", ticker, date, exc)
+            result.failures.append((ticker, date, f"리포트 저장 실패: {exc}"))
 
     # Settlement runs at the start of the next run for a ticker, so each ticker's
     # last cell would stay pending without this pass.

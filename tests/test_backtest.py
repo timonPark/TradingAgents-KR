@@ -58,6 +58,7 @@ class _FakeGraph:
         self.memory_log = TradingMemoryLog(config)
         self.calls = []
         self.settled = []
+        self.saved = []
         _FakeGraph.instances.append(self)
 
     def propagate(self, ticker, trade_date, asset_type="stock", portfolio=None):
@@ -65,7 +66,10 @@ class _FakeGraph:
         if (ticker, trade_date) in _FakeGraph.fail_on:
             raise RuntimeError("vendor exploded")
         self.memory_log.store_decision(ticker, trade_date, DECISION)
-        return {"final_trade_decision": DECISION}, "Buy"
+        return {"final_trade_decision": DECISION, "trade_date": trade_date}, "Buy"
+
+    def save_reports(self, final_state, ticker, save_path=None, html=True):
+        self.saved.append((ticker, final_state["trade_date"], html))
 
     def settle_pending(self, ticker):
         self.settled.append(ticker)
@@ -122,6 +126,28 @@ def test_a_failed_cell_does_not_abort_the_sweep(tmp_path):
 
     assert result.cells_run == 1
     assert result.failures == [("NVDA", "2026-01-05", "vendor exploded")]
+
+
+@pytest.mark.unit
+def test_each_cell_that_runs_saves_its_report_without_html(tmp_path):
+    """The agents' ratings are read from the report, so a sweep keeps one per cell (#225)."""
+    _FakeGraph.fail_on = {("NVDA", "2026-01-05")}
+    run_backtest(["NVDA"], ["2026-01-05", "2026-01-12"], _config(tmp_path))
+
+    assert _FakeGraph.instances[-1].saved == [("NVDA", "2026-01-12", False)]
+
+
+@pytest.mark.unit
+def test_a_failed_report_save_keeps_the_cell_and_the_sweep(tmp_path, monkeypatch):
+    def _explode(self, final_state, ticker, save_path=None, html=True):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(_FakeGraph, "save_reports", _explode)
+    result = run_backtest(["NVDA"], ["2026-01-05", "2026-01-12"], _config(tmp_path))
+
+    assert result.cells_run == 2
+    assert [f[:2] for f in result.failures] == [("NVDA", "2026-01-05"), ("NVDA", "2026-01-12")]
+    assert "리포트 저장 실패" in result.failures[0][2]
 
 
 # --- reading the result ------------------------------------------------------
