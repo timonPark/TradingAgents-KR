@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from tradingagents.agent_ratings import AGENT_REPORT_FILES
-from tradingagents.agents.rating import RATING_REVIEW
+from tradingagents.agents.rating import RATING_REVIEW, display_rating
 from tradingagents.dataflows.date_window import get_current_date
 from tradingagents.dataflows.krx_calendar import is_trading_day
 from tradingagents.dataflows.symbols import safe_ticker_component
@@ -36,6 +36,7 @@ from tradingagents.report_tree import (
     read_header,
     reports_root,
 )
+from tradingagents.reporting import _SECTIONS
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,20 @@ class BacktestResult:
 _DIRECTION = {"Buy": 1, "Overweight": 1, "Hold": 0, "Underweight": -1, "Sell": -1}
 
 
+# An agent × rating cell with fewer calls than this is shown as too few to read:
+# below 10, one call moves the hit rate by more than 10 percentage points (#225).
+MIN_AGENT_SAMPLES = 10
+
+# 에이전트 → 리포트 섹션의 한국어 표시명. 리포트와 같은 이름으로 보여준다.
+_AGENT_NAMES = {
+    agent: name
+    for _, folder, agents in _SECTIONS
+    for name, filename, _ in agents
+    for agent, relative in AGENT_REPORT_FILES.items()
+    if relative == f"{folder}/{filename}"
+}
+
+
 @dataclass
 class RatingScore:
     count: int
@@ -121,6 +136,9 @@ class BacktestSummary:
     by_rating: dict[str, RatingScore]
     unscored: int = 0
     holding: str = ""
+    by_agent: dict[str, dict[str, RatingScore]] = field(default_factory=dict)
+    agent_paired: int = 0
+    agent_unmatched: int = 0
 
     def render(self) -> str:
         lines = [f"Resolved cells: {self.resolved} · pending: {self.pending}"
@@ -140,7 +158,29 @@ class BacktestSummary:
             "One model sampling per cell, and text feeds are not archived, so "
             "these figures are indicative rather than repeatable."
         )
+        if self.agent_paired or self.agent_unmatched:
+            lines += ["", *self._render_agents()]
         return "\n".join(lines)
+
+    def _render_agents(self) -> list[str]:
+        """분석가별 표: 에이전트마다 등급별 표본 수·적중률·평균 알파 (#225)."""
+        lines = [f"분석가별 등급 적중률 — 리포트와 짝지은 정산 항목 {self.agent_paired}건"
+                 f" · 짝 없음 {self.agent_unmatched}건"]
+        if not self.by_agent:
+            lines.append("채점할 분석가 등급이 없습니다 (짝지은 리포트에서 등급을 읽지 못함).")
+        for agent, scores in self.by_agent.items():
+            lines.append(f"- {_AGENT_NAMES.get(agent, agent)}")
+            for rating, score in scores.items():
+                if score.count < MIN_AGENT_SAMPLES:
+                    detail = "표본 부족"
+                else:
+                    called = (f"적중 {score.hit_rate:.0%}" if score.hit_rate is not None
+                              else "방향 없음")
+                    detail = f"{called}, 평균 알파 {score.mean_alpha:+.2%}"
+                lines.append(f"  - {display_rating(rating)}: n={score.count}, {detail}")
+        lines.append(f"표본이 {MIN_AGENT_SAMPLES}건 미만인 칸은 적중률·평균 알파를 내지 않습니다. "
+                     "짝 없음은 같은 종목·분석일의 리포트가 없는 정산 항목입니다.")
+        return lines
 
 
 def _new_run(runs: Path) -> str:
@@ -239,8 +279,12 @@ def _score(rating: str, alphas: list[float]) -> RatingScore:
     )
 
 
-def summarize(source: BacktestResult | str | Path) -> BacktestSummary:
-    """Score the settled decisions of a backtest, or of a memory log at a path, by rating."""
+def summarize(source: BacktestResult | str | Path, results_dir: str | Path | None = None) -> BacktestSummary:
+    """Score the settled decisions of a backtest, or of a memory log at a path, by rating.
+
+    Each agent's ratings are scored too, from the reports under ``results_dir``.
+    It defaults to the log's directory, which is where a sweep keeps both (#225).
+    """
     if isinstance(source, BacktestResult):
         path = source.log_path      # a run whose cells all failed wrote no log: nothing to score
     elif Path(source).is_file():
@@ -259,10 +303,13 @@ def summarize(source: BacktestResult | str | Path) -> BacktestSummary:
     # Report the window the outcomes were actually measured over, from the log.
     windows = {f"{e['holding'][:-1]} trading days" for e, _ in resolved
                if (e.get("holding") or "").endswith("d")}
+    pairs = pair_agent_ratings(entries, results_dir if results_dir is not None else path.parent)
     return BacktestSummary(resolved=len(resolved),
                            pending=len(entries) - len(resolved) - unscored,
                            by_rating=by_rating, unscored=unscored,
-                           holding=", ".join(sorted(windows)) or "the configured window")
+                           holding=", ".join(sorted(windows)) or "the configured window",
+                           by_agent=score_agent_ratings(pairs),
+                           agent_paired=len(pairs.paired), agent_unmatched=pairs.unmatched)
 
 
 @dataclass

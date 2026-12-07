@@ -554,3 +554,93 @@ def test_agents_and_ratings_come_in_a_fixed_order(tmp_path):
 @pytest.mark.unit
 def test_no_pairs_means_no_scores(tmp_path):
     assert score_agent_ratings(AgentRatingPairs(paired=[], unmatched=3)) == {}
+
+
+# --- the agent table in the backtest summary (#225) ---------------------------
+
+def _summary_with_agents(by_agent, paired=0, unmatched=0):
+    from tradingagents.backtest import BacktestSummary
+
+    return BacktestSummary(resolved=paired, pending=0, by_rating={}, holding="5 trading days",
+                           by_agent=by_agent, agent_paired=paired, agent_unmatched=unmatched)
+
+
+def _score_of(count, hit_rate, mean_alpha):
+    from tradingagents.backtest import RatingScore
+
+    return RatingScore(count=count, hit_rate=hit_rate, mean_alpha=mean_alpha)
+
+
+@pytest.mark.unit
+def test_the_agent_table_names_agents_and_ratings_in_korean(tmp_path):
+    text = _summary_with_agents({
+        "market": {"Underweight": _score_of(43, 0.44, -0.003)},
+        "research_manager": {"Hold": _score_of(12, None, 0.001)},
+    }, paired=55, unmatched=1).render()
+
+    assert "리포트와 짝지은 정산 항목 55건 · 짝 없음 1건" in text
+    assert "- 시장 분석가\n  - 비중 축소: n=43, 적중 44%, 평균 알파 -0.30%" in text
+    assert "- 리서치 매니저\n  - 보유: n=12, 방향 없음, 평균 알파 +0.10%" in text
+
+
+@pytest.mark.unit
+def test_a_cell_below_the_sample_floor_shows_too_few_instead_of_figures(tmp_path):
+    from tradingagents.backtest import MIN_AGENT_SAMPLES
+
+    text = _summary_with_agents({
+        "bull": {"Buy": _score_of(MIN_AGENT_SAMPLES - 1, 1.0, 0.05),
+                 "Sell": _score_of(MIN_AGENT_SAMPLES, 0.5, 0.0)},
+    }, paired=MIN_AGENT_SAMPLES * 2).render()
+
+    assert f"  - 매수: n={MIN_AGENT_SAMPLES - 1}, 표본 부족" in text
+    assert f"  - 매도: n={MIN_AGENT_SAMPLES}, 적중 50%" in text
+    assert "+5.00%" not in text   # 표본 부족 칸의 숫자는 내지 않는다
+
+
+@pytest.mark.unit
+def test_unmatched_entries_are_shown_even_with_nothing_to_score(tmp_path):
+    text = _summary_with_agents({}, paired=0, unmatched=4).render()
+
+    assert "짝 없음 4건" in text
+    assert "채점할 분석가 등급이 없습니다" in text
+
+
+@pytest.mark.unit
+def test_no_settled_entries_means_no_agent_table(tmp_path):
+    assert "분석가별" not in _summary_with_agents({}).render()
+
+
+@pytest.mark.unit
+def test_a_sweep_is_summarized_with_the_agent_ratings_of_its_own_reports(tmp_path):
+    """A sweep keeps its log and reports in one directory, so summarize finds both."""
+    from tradingagents.backtest import BacktestResult
+
+    path = _log_with(tmp_path, [
+        ("005930", "2026-11-03", DECISION, (0.05, 0.01)),
+        ("000660", "2026-11-03", DECISION, (0.05, 0.01)),
+    ])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03",
+            {"1_analysts/market.md": "- 등급: 매수\n"})
+
+    summary = summarize(BacktestResult(run_id="r", log_path=path))
+
+    assert summary.by_agent["market"]["Buy"].count == 1
+    assert (summary.agent_paired, summary.agent_unmatched) == (1, 1)
+
+
+@pytest.mark.unit
+def test_a_log_can_be_scored_against_reports_kept_elsewhere(tmp_path):
+    path = _log_with(tmp_path, [("005930", "2026-11-03", DECISION, (0.05, 0.01))])
+    _report(tmp_path / "results", "005930_20261103_150000", "2026-11-03",
+            {"1_analysts/market.md": "- 등급: 매수\n"})
+
+    assert summarize(path).agent_unmatched == 1
+    assert summarize(path, results_dir=tmp_path / "results").agent_paired == 1
+
+
+@pytest.mark.unit
+def test_every_scored_agent_has_a_korean_name(tmp_path):
+    from tradingagents.agent_ratings import AGENT_REPORT_FILES
+    from tradingagents.backtest import _AGENT_NAMES
+
+    assert set(_AGENT_NAMES) == set(AGENT_REPORT_FILES)
