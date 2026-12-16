@@ -624,9 +624,8 @@ def test_market_analyst_keeps_prefetched_data_for_report_charts():
     from tradingagents.agents.analysts import market_analyst
 
     prefetched = {"ohlcv": "o", "indicators": "i", "snapshot": "s", "investor_flow": "f"}
-    with patch.object(market_analyst, "_prefetch_market_data", return_value=prefetched), \
-         patch.object(market_analyst, "invoke_once", return_value=(MagicMock(), "리포트")):
-        out = market_analyst.create_market_analyst(MagicMock())(
+    with patch.object(market_analyst, "invoke_once", return_value=(MagicMock(), "리포트")):
+        out = market_analyst.create_market_analyst(MagicMock(), prefetch=lambda t, d: prefetched)(
             {"company_of_interest": "034020", "trade_date": "2026-11-05", "messages": []}
         )
     assert out["market_report"] == "리포트"
@@ -642,10 +641,9 @@ def test_news_analyst_keeps_each_macro_section_for_report_charts():
     prefetched = {"ticker_news": "t", "global_news": "g", "disclosures": "d", "macro": "m",
                   "macro_by_indicator": {"treasury_10y": "section"}}
     issues = {"status": "ok", "issues": [], "reason": ""}
-    with patch.object(news_analyst, "_prefetch_news_data", return_value=prefetched), \
-         patch.object(news_analyst, "extract_issues", return_value=issues) as extract, \
+    with patch.object(news_analyst, "extract_issues", return_value=issues) as extract, \
          patch.object(news_analyst, "invoke_once", return_value=(MagicMock(), "리포트")):
-        out = news_analyst.create_news_analyst(MagicMock())(
+        out = news_analyst.create_news_analyst(MagicMock(), prefetch=lambda t, d: prefetched)(
             {"company_of_interest": "034020", "trade_date": "2026-11-05", "messages": []}
         )
     assert out["news_report"] == "리포트"

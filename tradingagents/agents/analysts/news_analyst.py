@@ -7,14 +7,13 @@ Python 이 분석가 노드 진입 시점에 종목 뉴스, 글로벌 뉴스, �
 
 from datetime import datetime, timedelta
 
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-
 from tradingagents.agents.analysts.company_issues import (
     IssueList,
     extract_issues,
     parse_disclosures,
 )
 from tradingagents.agents.analysts.invoke import invoke_once
+from tradingagents.agents.analysts.prefetch import build_prefetched_prompt, safe_invoke
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
 from tradingagents.agents.structured import bind_structured
 from tradingagents.agents.tools import (
@@ -53,24 +52,18 @@ def _prefetch_news_data(ticker: str, trade_date: str) -> dict:
     """
     start_date, end_date = _news_window(trade_date)
 
-    def _safe(fn, payload: dict) -> str:
-        try:
-            return fn.invoke(payload)
-        except Exception as exc:  # noqa: BLE001 — 분석가 중단 방지
-            return f"[prefetch failed: {type(exc).__name__}: {exc}]"
-
-    ticker_news = _safe(get_news, {
+    ticker_news = safe_invoke(get_news, {
         "ticker": ticker,
         "start_date": start_date,
         "end_date": end_date,
         "trade_date": trade_date,
     })
-    global_news = _safe(get_global_news, {
+    global_news = safe_invoke(get_global_news, {
         "curr_date": trade_date,
         "trade_date": trade_date,
     })
     # 최근 30일 DART 공시 (#166) — 프롬프트에 주입하고 보고서 "핵심 이슈"의 근거로도 쓴다.
-    disclosures = _safe(get_recent_disclosures, {
+    disclosures = safe_invoke(get_recent_disclosures, {
         "ticker": ticker,
         "trade_date": trade_date,
     })
@@ -79,7 +72,7 @@ def _prefetch_news_data(ticker: str, trade_date: str) -> dict:
     macro_sections = []
     macro_by_indicator: dict[str, str] = {}
     for indicator in _MACRO_INDICATORS:
-        section = _safe(get_macro_indicators, {
+        section = safe_invoke(get_macro_indicators, {
             "indicator": indicator,
             "curr_date": trade_date,
             "trade_date": trade_date,
@@ -120,7 +113,10 @@ def _render_prefetched(data: dict[str, str], asset_label: str) -> str:
     )
 
 
-def create_news_analyst(llm):
+def create_news_analyst(llm, prefetch=None):
+    """``prefetch(ticker, trade_date) -> dict`` 를 넘기면 기본 사전조회(``_prefetch_news_data``) 대신 쓴다 (테스트용 seam, #253)."""
+    prefetch = prefetch or _prefetch_news_data
+
     issues_llm = bind_structured(llm, IssueList, "Company Issues")
 
     def news_analyst_node(state):
@@ -131,7 +127,7 @@ def create_news_analyst(llm):
         ticker = state["company_of_interest"]
 
         # Task 3c (#35): LLM 호출 전에 Python 이 뉴스/거시/예측시장 데이터를 선조회.
-        prefetched = _prefetch_news_data(ticker, current_date)
+        prefetched = prefetch(ticker, current_date)
         prefetched_block = _render_prefetched(prefetched, asset_label)
 
         system_message = (
@@ -152,25 +148,7 @@ def create_news_analyst(llm):
             + get_language_instruction()
         )
 
-        prompt = ChatPromptTemplate.from_messages(
-            [
-                (
-                    "system",
-                    "당신은 다른 분석가들과 협업하는 AI 어시스턴트입니다."
-                    " 필요한 데이터는 이미 아래에 사전 조회되어 있으므로 툴을 호출하지 마세요."
-                    " 사전 조회된 데이터가 뒷받침하는 내용만 보고하고 — 거래 결정은 다른 에이전트의 몫입니다."
-                    " 오늘 날짜는 {current_date} 입니다; 모든 분석에서 이 날짜를 '현재' 로 간주하세요. {instrument_context}\n"
-                    "{system_message}\n\n"
-                    "{prefetched}",
-                ),
-                MessagesPlaceholder(variable_name="messages"),
-            ]
-        )
-
-        prompt = prompt.partial(system_message=system_message)
-        prompt = prompt.partial(current_date=current_date)
-        prompt = prompt.partial(instrument_context=instrument_context)
-        prompt = prompt.partial(prefetched=prefetched_block)
+        prompt = build_prefetched_prompt(system_message, current_date, instrument_context, prefetched_block)
 
         result, report = invoke_once(prompt, llm, state["messages"])
 

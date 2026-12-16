@@ -7,9 +7,8 @@ Python 이 분석가 노드 진입 시점에 OHLCV, 11개 보조지표, 검증 �
 
 from datetime import datetime, timedelta
 
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-
 from tradingagents.agents.analysts.invoke import invoke_once
+from tradingagents.agents.analysts.prefetch import build_prefetched_prompt, safe_invoke
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
 from tradingagents.agents.tools import (
     get_indicators,
@@ -53,32 +52,26 @@ def _prefetch_market_data(ticker: str, trade_date: str) -> dict[str, str]:
     """
     start_date = _ohlcv_start_date(trade_date)
 
-    def _safe(fn, payload: dict) -> str:
-        try:
-            return fn.invoke(payload)
-        except Exception as exc:  # noqa: BLE001 — 분석가 중단 방지
-            return f"[prefetch failed: {type(exc).__name__}: {exc}]"
-
-    ohlcv = _safe(get_stock_data, {
+    ohlcv = safe_invoke(get_stock_data, {
         "symbol": ticker,
         "start_date": start_date,
         "end_date": trade_date,
         "trade_date": trade_date,
     })
-    indicators = _safe(get_indicators, {
+    indicators = safe_invoke(get_indicators, {
         "symbol": ticker,
         "indicator": ",".join(_INDICATORS),
         "curr_date": trade_date,
         "look_back_days": 30,
         "trade_date": trade_date,
     })
-    snapshot = _safe(get_verified_market_snapshot, {
+    snapshot = safe_invoke(get_verified_market_snapshot, {
         "symbol": ticker,
         "curr_date": trade_date,
         "look_back_days": 30,
         "trade_date": trade_date,
     })
-    investor_flow = _safe(get_investor_net_purchases, {
+    investor_flow = safe_invoke(get_investor_net_purchases, {
         "ticker": ticker,
         "trade_date": trade_date,
         "look_back_days": 5,
@@ -106,7 +99,9 @@ def _render_prefetched(data: dict[str, str]) -> str:
     )
 
 
-def create_market_analyst(llm):
+def create_market_analyst(llm, prefetch=None):
+    """``prefetch(ticker, trade_date) -> dict`` 를 넘기면 기본 사전조회(``_prefetch_market_data``) 대신 쓴다 (테스트용 seam, #253)."""
+    prefetch = prefetch or _prefetch_market_data
 
     def market_analyst_node(state):
         current_date = state["trade_date"]
@@ -114,7 +109,7 @@ def create_market_analyst(llm):
         ticker = state["company_of_interest"]
 
         # Task 3a (#33): LLM 호출 전에 모든 데이터를 Python 이 선조회.
-        prefetched = _prefetch_market_data(ticker, current_date)
+        prefetched = prefetch(ticker, current_date)
         prefetched_block = _render_prefetched(prefetched)
 
         system_message = (
@@ -158,25 +153,7 @@ KRX 투자자 수급:
             + get_language_instruction()
         )
 
-        prompt = ChatPromptTemplate.from_messages(
-            [
-                (
-                    "system",
-                    "당신은 다른 분석가들과 협업하는 AI 어시스턴트입니다."
-                    " 필요한 데이터는 이미 아래에 사전 조회되어 있으므로 툴을 호출하지 마세요."
-                    " 사전 조회된 데이터가 뒷받침하는 내용만 보고하고 — 거래 결정은 다른 에이전트의 몫입니다."
-                    " 오늘 날짜는 {current_date} 입니다; 모든 분석에서 이 날짜를 '현재' 로 간주하세요. {instrument_context}\n"
-                    "{system_message}\n\n"
-                    "{prefetched}",
-                ),
-                MessagesPlaceholder(variable_name="messages"),
-            ]
-        )
-
-        prompt = prompt.partial(system_message=system_message)
-        prompt = prompt.partial(current_date=current_date)
-        prompt = prompt.partial(instrument_context=instrument_context)
-        prompt = prompt.partial(prefetched=prefetched_block)
+        prompt = build_prefetched_prompt(system_message, current_date, instrument_context, prefetched_block)
 
         result, report = invoke_once(prompt, llm, state["messages"])
 
