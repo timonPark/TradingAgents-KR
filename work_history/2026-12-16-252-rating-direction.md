@@ -1,7 +1,7 @@
 # [#252] 등급 → 방향 표를 rating.py 한 곳으로
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/252
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/256
 - 브랜치: refactor/252-rating-direction
 - 작업 기간: 2026-12-16
 
