@@ -76,8 +76,13 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   ## 다음 작업 핸드오프
 
   (연결된 다음 서브태스크나 발견한 후속 이슈)
+
+  ## 회고
+
+  (작업 환경 개선 제안 또는 "없음", 그리고 "제기하지 않음")
   ```
 - `work_history/` 는 `.gitignore` 대상이 **아님**. PR 과 함께 머지합니다.
+- PR 을 올린 뒤 "회고" 절에 작업 환경(문서·규칙·검사·도구)을 되돌아본 제안을 씁니다. 제안만 하고 고치지 않습니다. 에이전트의 잘못된 행동은 `work_history/mistakes.md` 에 쌓고, 작업 규칙을 바꾸는 이슈는 관련 항목이 막히는지 채점합니다. 절차: [`docs/workflow/retrospective.md`](docs/workflow/retrospective.md).
 
 ### 4. 그 외 작업 규칙
 
