@@ -1,7 +1,7 @@
 # [#253] 분석가 사전조회 공통 틀과 사전조회 교체 seam
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/253
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/257
 - 브랜치: refactor/253-analyst-prefetch-frame
 - 작업 기간: 2026-12-16
 
