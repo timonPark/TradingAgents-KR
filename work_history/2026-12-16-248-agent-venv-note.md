@@ -1,7 +1,7 @@
 # [#248] 검사 명령에 에이전트 셸용 실행 안내 추가
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/248
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/249
 - 브랜치: docs/248-agent-venv-note
 - 작업 기간: 2026-12-16
 
