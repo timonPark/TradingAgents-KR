@@ -40,6 +40,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - 테스트 수행 결과 (`pytest`, `ruff` 통과 여부)
   - `code_artifact.md` 계획과 **달라진 지점이 있다면 이유**
 - 사용자가 리뷰/머지하기 전까지 **같은 브랜치를 계속 다듬지 않고, 다음 이슈로 넘어갑니다** (리뷰 피드백 수신 전까지 다른 에픽/서브태스크 진행).
+- 에픽의 마지막 하위 이슈가 머지되면, 또는 사용자가 `/structure` 를 부르면 구조 점검을 합니다: 코드 전체에서 깊게 만들 후보를 찾아 추천과 함께 보고하고, 코드는 고치지 않습니다. 고른 후보만 `refactor` 이슈로 등록합니다. 절차: [`docs/workflow/structure-review.md`](docs/workflow/structure-review.md).
 
 ### 3. 작업 이력 기록 (`work_history/`)
 
