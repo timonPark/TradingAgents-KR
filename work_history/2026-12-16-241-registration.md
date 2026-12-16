@@ -1,7 +1,7 @@
 # [#241] 이슈 등록 절차 보강 (되짚기·자르기·초안 점검)
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/241
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/246
 - 브랜치: docs/241-registration
 - 작업 기간: 2026-12-16
 
