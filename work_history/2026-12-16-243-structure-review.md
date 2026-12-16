@@ -1,7 +1,7 @@
 # [#243] 구조 점검 (/structure)
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/243
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/250
 - 브랜치: docs/243-structure-review
 - 작업 기간: 2026-12-16
 
