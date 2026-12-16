@@ -101,6 +101,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 - 커밋 전: `ruff check tradingagents cli tests` 통과.
 - 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`.
 - 어댑터/vendor 신규 작성 시: 해당 유닛 테스트도 **같은 PR 에 포함** (Task 11 의 DoD 규칙).
+- 코드 리뷰 지적은 세 조건(사실이다 · 이슈 범위 안 · 문서에 맞는다)을 모두 확인한 것만 반영하고, 반영하며 더한 테스트는 실제로 실패할 수 있는지 확인한다. 절차와 기록 표: [`docs/workflow/code-review.md`](docs/workflow/code-review.md).
 
 #### 4.4 설계 문서 유지
 
@@ -173,5 +174,6 @@ LLM 코딩의 흔한 실수(조용한 가정, 과설계, 무관한 수정, 모�
 - `code_artifact.md` — 12개 Task 실행 계획 (요구사항·범위·대상 파일)
 - `GLOSSARY.md` — 도메인 용어집 (종목코드, 사전조회 패턴, i18n 경계 등)
 - `docs/adr/` — 중대 결정 기록 (ADR)
+- `docs/workflow/` — 작업 절차 상세 (공통 하네스에서 이식, Task 19)
 - `README.md` — 사용자 대상 소개 (Task 완료 후 한국어화 예정)
 - `work_history/` — 브랜치별 작업 이력 (per-issue 기록)
