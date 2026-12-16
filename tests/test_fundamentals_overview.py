@@ -51,10 +51,9 @@ def test_node_keeps_the_overview_in_state_and_forbids_filling_gaps_from_memory()
         return MagicMock(), "리포트"
 
     themes = {"status": "ok", "themes": [{"name": "바이오 플랫폼", "evidence": "당사는 바이오기업입니다."}], "reason": ""}
-    with patch.object(fa, "_prefetch_fundamentals_data", return_value=_data(_BUSINESS)), \
-            patch.object(fa, "invoke_once", side_effect=fake_invoke), \
+    with patch.object(fa, "invoke_once", side_effect=fake_invoke), \
             patch.object(fa, "extract_themes", return_value=themes) as extract:
-        out = fa.create_fundamentals_analyst(MagicMock())(
+        out = fa.create_fundamentals_analyst(MagicMock(), prefetch=lambda t, d: _data(_BUSINESS))(
             {"trade_date": "2026-11-05", "company_of_interest": "196170", "messages": []})
 
     data = out["fundamentals_data"]

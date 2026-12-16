@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from langchain_core.messages import AIMessage
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
+from tradingagents.agents.analysts.prefetch import prefetch_failed
 from tradingagents.agents.context import get_instrument_context_from_state, get_language_instruction
 from tradingagents.agents.schemas import SentimentReport, render_sentiment_report
 from tradingagents.agents.structured import (
@@ -49,7 +50,7 @@ def create_sentiment_analyst(llm):
         try:
             news_block = get_news.func(ticker, start_date, end_date)
         except Exception as exc:  # noqa: BLE001 — 분석가 중단 방지
-            news_block = f"[prefetch failed: {type(exc).__name__}: {exc}]"
+            news_block = prefetch_failed(exc)
 
         system_message = _build_system_message(
             ticker=ticker,

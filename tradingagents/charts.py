@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass
 from html import escape
 
+from tradingagents.agents.analysts.prefetch import PREFETCH_FAILED
+
 # 차트 공통 크기 (viewBox). 페이지에서 폭에 맞춰 늘어난다.
 _W, _H = 660, 260
 _ML, _MR, _MT, _MB = 56, 16, 30, 28  # 여백: 좌(축 라벨) 우 상(범례) 하(날짜)
@@ -350,7 +352,7 @@ def investor_flow_chart(flow: InvestorFlow) -> Chart | None:
 # 시장 분석가 차트 묶음
 # ---------------------------------------------------------------------------
 
-_FAILED_MARK = ("[prefetch failed", "[KRX 수급 조회 실패")
+_FAILED_MARK = (PREFETCH_FAILED, "[KRX 수급 조회 실패")
 
 
 def _sma(rows: list[tuple[str, float]], window: int) -> list[tuple[str, float]]:
@@ -469,7 +471,7 @@ _MACRO_ORDER = (
 def _macro_gap_reason(text: str) -> str:
     """수집 실패 문구(``[prefetch failed …]``/``DATA_UNAVAILABLE …``)는 그대로, 아니면 기본 사유."""
     first = (text or "").strip().splitlines()[0][:160] if (text or "").strip() else ""
-    if first.startswith(("[prefetch failed", "DATA_UNAVAILABLE")):
+    if first.startswith((PREFETCH_FAILED, "DATA_UNAVAILABLE")):
         return first
     return "관측 데이터가 없어 그리지 못했습니다."
 
