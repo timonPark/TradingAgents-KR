@@ -547,7 +547,8 @@ def build_macro_charts(macro_data: dict[str, str] | None) -> list[Chart | ChartG
 # ---------------------------------------------------------------------------
 
 # 방향: up(강세 쪽) / level(중립) / down(약세 쪽) / none(판독 불가)
-_RATING_DIRECTION = {"Buy": "up", "Overweight": "up", "Hold": "level", "Underweight": "down", "Sell": "down"}
+# 등급 방향(rating_direction) → up / level / down
+_DIRECTION_TONE = {1: "up", 0: "level", -1: "down"}
 _BAND_DIRECTION = {
     "Bullish": "up", "Mildly Bullish": "up", "Neutral": "level", "Mixed": "level",
     "Mildly Bearish": "down", "Bearish": "down",
@@ -596,6 +597,7 @@ def build_verdict_flow(final_state: dict) -> list[VerdictNode]:
         RATING_REVIEW,
         display_rating,
         extract_rating,
+        rating_direction,
         run_rating,
     )
     from tradingagents.agents.schemas import SENTIMENT_BAND_KO
@@ -603,7 +605,7 @@ def build_verdict_flow(final_state: dict) -> list[VerdictNode]:
     def node_from_rating(role: str, rating: str | None) -> VerdictNode:
         if not rating or rating == RATING_REVIEW:
             return VerdictNode(role, "판독 불가", "none")
-        return VerdictNode(role, display_rating(rating), _RATING_DIRECTION.get(rating, "none"))
+        return VerdictNode(role, display_rating(rating), _DIRECTION_TONE.get(rating_direction(rating), "none"))
 
     nodes: list[VerdictNode] = []
     if final_state.get("sentiment_report"):

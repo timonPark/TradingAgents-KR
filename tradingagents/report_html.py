@@ -14,7 +14,7 @@ from importlib.resources import files
 
 from markdown_it import MarkdownIt
 
-from tradingagents.agents.rating import display_rating, run_rating
+from tradingagents.agents.rating import display_rating, rating_direction, run_rating
 from tradingagents.charts import (
     build_financial_charts,
     build_macro_charts,
@@ -26,8 +26,8 @@ from tradingagents.charts import (
 )
 from tradingagents.reporting import analyst_names
 
-# Ratings by direction, so the page can show which way the call leans.
-_TONE = {"Buy": "up", "Overweight": "up", "Hold": "level", "Underweight": "down", "Sell": "down"}
+# Rating direction (rating_direction) → tone, so the page can show which way the call leans.
+_DIRECTION_TONE = {1: "up", 0: "level", -1: "down"}
 
 # The Tauric Research logo as published (tauric.ai/brand/tauric-logo.svg), drawn
 # in the page so it loads nothing.
@@ -494,7 +494,7 @@ def render_report(ticker: str, final_state: dict, settings: dict | None, parts) 
     """The report page: title and rating, what produced the run, contents, sections."""
     md = _markdown()
     rating = run_rating(final_state) if final_state.get("final_trade_decision") else ""
-    tone = _TONE.get(rating, "review")
+    tone = _DIRECTION_TONE.get(rating_direction(rating), "review")
     date = final_state.get("trade_date", "")
 
     company = _company_name(final_state)

@@ -50,6 +50,15 @@ def display_rating(rating: str) -> str:
     return RATING_KO.get(rating, rating)
 
 
+# 등급이 주장하는 방향: +1 강세 쪽, 0 중립, -1 약세 쪽 (#252).
+_DIRECTION: dict[str, int] = {"Buy": 1, "Overweight": 1, "Hold": 0, "Underweight": -1, "Sell": -1}
+
+
+def rating_direction(rating: str) -> int | None:
+    """5단계 등급이 주장하는 방향 (+1 / 0 / -1). 5단계 등급이 아니면(예: ``REVIEW``) None."""
+    return _DIRECTION.get(rating)
+
+
 def _canonical(value: str) -> str | None:
     """영어 값 또는 한국어 표기를 내부 등급 값(``Buy`` 등)으로. 등급이 아니면 None."""
     if value.lower() in _RATING_SET:

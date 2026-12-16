@@ -6,7 +6,13 @@ header, so the rating is read deterministically; no second model call is made.
 
 import pytest
 
-from tradingagents.agents.rating import RATING_REVIEW, RATINGS_5_TIER, extract_rating, parse_rating
+from tradingagents.agents.rating import (
+    RATING_REVIEW,
+    RATINGS_5_TIER,
+    extract_rating,
+    parse_rating,
+    rating_direction,
+)
 
 # ---------------------------------------------------------------------------
 # Heuristic parser
@@ -75,3 +81,17 @@ class TestExtractRating:
         # The memory log tags an unreadable decision REVIEW, never a tradeable rating.
         assert parse_rating("No rating here.") == RATING_REVIEW
         assert parse_rating("No rating here.", default="Underweight") == "Underweight"
+
+
+@pytest.mark.parametrize(
+    ("rating", "direction"),
+    [("Buy", 1), ("Overweight", 1), ("Hold", 0), ("Underweight", -1), ("Sell", -1)],
+)
+def test_rating_direction_of_each_tier(rating, direction):
+    assert rating_direction(rating) == direction
+
+
+@pytest.mark.parametrize("value", [RATING_REVIEW, "", "매수", "buy"])
+def test_rating_direction_of_non_tier_value_is_none(value):
+    # 내부 영어 값만 받는다. 한국어 표기·소문자는 parse_rating 이 먼저 바꾼다.
+    assert rating_direction(value) is None
