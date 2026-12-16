@@ -166,6 +166,37 @@ def load_ohlcv(ticker: str, as_of_date: str, fill_gaps: bool = True) -> pd.DataF
     return frame
 
 
+def load_index_ohlcv(index_code: str, as_of_date: str, calendar_days: int = 400) -> pd.DataFrame:
+    """KRX 지수(``1001`` KOSPI, ``2001`` KOSDAQ 등) 일봉을 ``as_of_date`` 까지 (#226).
+
+    지수 일봉은 KRX 로그인 세션 안에서만 조회된다. 자격증명이 없거나 로그인이
+    실패하면 ``krx_session`` 의 ``VendorError`` 가 그대로 올라간다. 기간은 200일선을
+    계산할 수 있게 기본 400일(달력)이다.
+    """
+    try:
+        as_of_dt = datetime.strptime(as_of_date, "%Y-%m-%d")
+    except (ValueError, TypeError) as exc:
+        raise NoMarketDataError(index_code, index_code, f"invalid as_of_date: {as_of_date!r}") from exc
+
+    from pykrx import stock
+
+    from tradingagents.dataflows.vendors import krx_session
+
+    start_str = (as_of_dt - timedelta(days=calendar_days)).strftime("%Y%m%d")
+    with krx_session.authenticated_pykrx():
+        try:
+            raw = stock.get_index_ohlcv_by_date(start_str, as_of_dt.strftime("%Y%m%d"), index_code)
+        except Exception as exc:  # noqa: BLE001 — vendor 에러를 typed 로 전환
+            raise NoMarketDataError(index_code, index_code, _diagnose_investor_failure(exc)) from exc
+
+    frame = _normalize_ohlcv_frame(raw)
+    # look-ahead 방지: 요청 범위 끝이 분석일이어도 다시 거른다.
+    frame = frame[frame["Date"] <= pd.to_datetime(as_of_date)].reset_index(drop=True)
+    if frame.empty:
+        raise NoMarketDataError(index_code, index_code, f"no index OHLCV on or before {as_of_date}")
+    return frame
+
+
 def get_closes(ticker: str, start_date: str, end_date: str) -> pd.Series:
     """``[start_date, end_date)`` 의 일별 종가 (Date 인덱스, Close 값).
 
