@@ -1,7 +1,7 @@
 # [#242] 회고·실수 문제집
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/242
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/247
 - 브랜치: docs/242-retrospective
 - 작업 기간: 2026-12-16
 
