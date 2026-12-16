@@ -102,6 +102,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 - 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`.
 - 어댑터/vendor 신규 작성 시: 해당 유닛 테스트도 **같은 PR 에 포함** (Task 11 의 DoD 규칙).
 - 코드 리뷰 지적은 세 조건(사실이다 · 이슈 범위 안 · 문서에 맞는다)을 모두 확인한 것만 반영하고, 반영하며 더한 테스트는 실제로 실패할 수 있는지 확인한다. 절차와 기록 표: [`docs/workflow/code-review.md`](docs/workflow/code-review.md).
+- 외부 의존(`claude`, pykrx·KRX, DART, ECOS, 네이버, FinanceDataReader)이 있는 기능은 PR 전에 실제로 돌려 결과를 확인한다 (가짜로 본 결과로 대신 불가). 수치 목표는 같은 방법으로 잰 전·후 값을 남긴다. 절차: [`docs/workflow/real-check.md`](docs/workflow/real-check.md).
 
 #### 4.4 설계 문서 유지
 
