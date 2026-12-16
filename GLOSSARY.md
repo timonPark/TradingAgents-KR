@@ -76,9 +76,17 @@ i18n 경계를 정의하는 이원 구분.
 
 `TauricResearch/TradingAgents` 상류 추적을 포기하는 포크 전략. provider 추상화·미사용 vendor 코드·관련 pyproject 의존성을 전면 삭제합니다. 상류의 신규 기능/버그 수정은 자동으로 받지 않습니다.
 
+## 에이전트 레지스트리 (Agent registry)
+
+에이전트 12명의 내부 키(`market`·`bull`·`aggressive` …), LangGraph 노드 이름(`Market Analyst` …), 한국어 표시명, 소속 팀(리포트 섹션 순서·폴더), 리포트 파일명, state 경로를 한 번만 적는 표 (`tradingagents/agent_registry.py`, #254). 리포트 트리·[[에이전트별 등급]]·백테스트·진행 라벨·CLI·차트가 여기서 값을 가져옵니다.
+
+- **리포트 경로**(`report_path`): 리포트에 쓰는 state 값. 토론 에이전트는 누적 history(`bull_history` 등).
+- **진행 본문 경로**(`live_path`): 진행 화면에 보이는 이번 호출의 출력. 토론 에이전트는 `current_response` 등.
+- 감성 분석가의 키는 레지스트리에서 `sentiment`, 분석가 선택·저장 설정에서는 `social` 입니다 (기존 설정 호환).
+
 ## 에이전트별 등급 (Agent ratings)
 
-리포트에서 에이전트 **10개**(시장·뉴스·재무 분석가, 강세·약세 리서처, 리서치 매니저, 공격적·보수적·중립 분석가, 포트폴리오 매니저)가 각각 낸 5단계 [[최종 결정 라벨]] (#174). 감성 분석가와 트레이더의 글에는 5단계 등급이 없어 제외합니다. 리포트 트리의 섹션 파일(`1_analysts/market.md` 등)에서 읽고 (`tradingagents/agent_ratings.py`), `GET /api/reports` 와 `GET /api/reports/{id}` 의 `agent_ratings` 로 줍니다 — 에이전트 이름(`market`, `news`, `fundamentals`, `bull`, `bear`, `research_manager`, `aggressive`, `conservative`, `neutral`, `portfolio_manager`) → 내부 등급 값.
+리포트에서 에이전트 **10개**(시장·뉴스·재무 분석가, 강세·약세 리서처, 리서치 매니저, 공격적·보수적·중립 분석가, 포트폴리오 매니저)가 각각 낸 5단계 [[최종 결정 라벨]] (#174). 감성 분석가와 트레이더의 글에는 5단계 등급이 없어 제외합니다. 리포트 트리의 섹션 파일(`1_analysts/market.md` 등, 경로는 [[에이전트 레지스트리]])에서 읽고 (`tradingagents/agent_ratings.py`), `GET /api/reports` 와 `GET /api/reports/{id}` 의 `agent_ratings` 로 줍니다 — 에이전트 이름(`market`, `news`, `fundamentals`, `bull`, `bear`, `research_manager`, `aggressive`, `conservative`, `neutral`, `portfolio_manager`) → 내부 등급 값.
 
 - `**등급**`(리서치 매니저는 `**추천**` 도) 라벨만 읽습니다. `최종 거래 제안` 은 3단계(BUY/HOLD/SELL)로 뭉갠 값이라 읽지 않고, 글 속 "컨센서스 등급" 같은 문장도 읽지 않습니다.
 - 읽지 못하거나 한 글에 서로 다른 값이 나오면 그 에이전트만 **비웁니다** (등급을 지어내지 않음).

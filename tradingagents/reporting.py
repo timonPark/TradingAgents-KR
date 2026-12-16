@@ -9,6 +9,7 @@ run produces the same on-disk report tree a CLI run does.
 from datetime import datetime
 from pathlib import Path
 
+from tradingagents.agent_registry import TEAMS
 from tradingagents.agents.rating import display_rating, run_rating
 
 
@@ -52,36 +53,14 @@ def _header(ticker: str, final_state: dict, settings: dict | None) -> str:
 
 
 # 리포트 섹션 순서: (한국어 헤딩, 폴더 영문, [(에이전트 한국어 표시명, 파일명 영문,
-# state 경로 영문)]).
-# Task 9c (#82): 사용자 노출 라벨/표시명은 한국어, 파일시스템 경로와 state 키는
-# 영어 유지 (i18n 경계).
-_SECTIONS = (
-    ("I. 분석가 팀 보고서", "1_analysts", (
-        ("시장 분석가", "market.md", ("market_report",)),
-        ("감성 분석가", "sentiment.md", ("sentiment_report",)),
-        ("뉴스 분석가", "news.md", ("news_report",)),
-        ("재무 분석가", "fundamentals.md", ("fundamentals_report",)),
-    )),
-    ("II. 리서치 팀 결정", "2_research", (
-        ("강세 리서처", "bull.md", ("investment_debate_state", "bull_history")),
-        ("약세 리서처", "bear.md", ("investment_debate_state", "bear_history")),
-        ("리서치 매니저", "manager.md", ("investment_plan",)),
-    )),
-    ("III. 트레이딩 팀 계획", "3_trading", (
-        ("트레이더", "trader.md", ("trader_investment_plan",)),
-    )),
-    ("IV. 리스크 관리 팀 결정", "4_risk", (
-        ("공격적 분석가", "aggressive.md", ("risk_debate_state", "aggressive_history")),
-        ("보수적 분석가", "conservative.md", ("risk_debate_state", "conservative_history")),
-        ("중립적 분석가", "neutral.md", ("risk_debate_state", "neutral_history")),
-    )),
-    ("V. 포트폴리오 매니저 결정", "5_portfolio", (
-        ("포트폴리오 매니저", "decision.md", ("final_trade_decision",)),
-    )),
+# state 경로 영문)]). 값은 에이전트 레지스트리에서 만든다 (#254).
+_SECTIONS = tuple(
+    (team.heading, team.folder, tuple((a.name, a.file, a.report_path) for a in team.agents))
+    for team in TEAMS
 )
 
 
-def _report_parts(final_state: dict) -> list[tuple[str, str, list[tuple[str, str, str]]]]:
+def report_parts(final_state: dict) -> list[tuple[str, str, list[tuple[str, str, str]]]]:
     """The sections with something to say: (heading, folder, [(agent, file, text)])."""
     parts = []
     for heading, folder, agents in _SECTIONS:
@@ -109,7 +88,7 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
     """
     save_path = Path(save_path)
     save_path.mkdir(parents=True, exist_ok=True)
-    parts = _report_parts(final_state)
+    parts = report_parts(final_state)
     sections = []
     for heading, folder, written in parts:
         (save_path / folder).mkdir(exist_ok=True)

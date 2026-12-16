@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import tradingagents
+from tradingagents.agent_registry import AGENTS_BY_NODE
 from tradingagents.agents.context import build_instrument_context, resolve_instrument_identity
 from tradingagents.agents.rating import run_rating
 from tradingagents.dataflows.config import run_config, run_config_context, set_config
@@ -57,25 +58,7 @@ _NOT_IN_SIGNATURE = frozenset({
 # #126: LangGraph 의 node name → 사용자 라벨. 테이블에 없는 노드는 UI 에 노출
 # 하지 않는다 (``_resolve_node_label`` 이 ``None`` 반환 → ``_run_graph`` 가
 # emit skip). 내부 "agent", "Memory Log" 같은 노이즈 노드 제외.
-_NODE_LABELS: dict[str, str] = {
-    # 분석가 (subgraph) — 분석 결과가 state[*_report] 로 쌓임
-    "Market Analyst": "시장 분석가",
-    "Sentiment Analyst": "감성 분석가",
-    "News Analyst": "뉴스 분석가",
-    "Fundamentals Analyst": "재무 분석가",
-    # 리서치 토론 — Bull/Bear 이 번갈아, Manager 가 종합
-    "Bull Researcher": "강세 리서처",
-    "Bear Researcher": "약세 리서처",
-    "Research Manager": "리서치 매니저",
-    # Trading / Risk / Portfolio
-    "Trader": "트레이더",
-    "Aggressive Analyst": "공격적 리스크",
-    "Conservative Analyst": "보수적 리스크",
-    "Neutral Analyst": "중립적 리스크",
-    # 그래프 setup 에 Risk Judge 노드가 별도 있지는 않지만 Portfolio Manager
-    # 가 그 역할을 겸함.
-    "Portfolio Manager": "포트폴리오 매니저",
-}
+_NODE_LABELS: dict[str, str] = {node: agent.name for node, agent in AGENTS_BY_NODE.items()}
 
 
 def _resolve_node_label(name: str | None) -> str | None:
@@ -86,20 +69,7 @@ def _resolve_node_label(name: str | None) -> str | None:
 
 
 # Select only this invocation's output, never the accumulated debate history.
-_NODE_CONTENT_PATHS = {
-    "Market Analyst": ("market_report",),
-    "Sentiment Analyst": ("sentiment_report",),
-    "News Analyst": ("news_report",),
-    "Fundamentals Analyst": ("fundamentals_report",),
-    "Bull Researcher": ("investment_debate_state", "current_response"),
-    "Bear Researcher": ("investment_debate_state", "current_response"),
-    "Research Manager": ("investment_plan",),
-    "Trader": ("trader_investment_plan",),
-    "Aggressive Analyst": ("risk_debate_state", "current_aggressive_response"),
-    "Conservative Analyst": ("risk_debate_state", "current_conservative_response"),
-    "Neutral Analyst": ("risk_debate_state", "current_neutral_response"),
-    "Portfolio Manager": ("final_trade_decision",),
-}
+_NODE_CONTENT_PATHS = {node: agent.live_path for node, agent in AGENTS_BY_NODE.items()}
 
 
 def _render_report_content(value, node: str) -> str:

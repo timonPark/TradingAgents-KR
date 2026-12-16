@@ -24,6 +24,7 @@ from cli.display import (
 )
 from cli.selections import depth_from_env, get_user_selections, unattended_gaps
 from cli.stats_handler import StatsCallbackHandler
+from tradingagents.agent_registry import AGENTS
 from tradingagents.agents.rating import is_review, run_rating
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.default_config import DEFAULT_CONFIG
@@ -280,15 +281,15 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
                         update_research_team_status("in_progress")
                     if bull_hist:
                         message_buffer.update_report_section(
-                            "investment_plan", f"### 강세 리서처 분석\n{bull_hist}"
+                            "investment_plan", f"### {AGENTS['bull'].name} 분석\n{bull_hist}"
                         )
                     if bear_hist:
                         message_buffer.update_report_section(
-                            "investment_plan", f"### 약세 리서처 분석\n{bear_hist}"
+                            "investment_plan", f"### {AGENTS['bear'].name} 분석\n{bear_hist}"
                         )
                     if judge:
                         message_buffer.update_report_section(
-                            "investment_plan", f"### 리서치 매니저 결정\n{judge}"
+                            "investment_plan", f"### {AGENTS['research_manager'].name} 결정\n{judge}"
                         )
                         update_research_team_status("completed")
                         message_buffer.update_agent_status("Trader", "in_progress")
@@ -314,24 +315,24 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
                         if message_buffer.agent_status.get("Aggressive Analyst") != "completed":
                             message_buffer.update_agent_status("Aggressive Analyst", "in_progress")
                         message_buffer.update_report_section(
-                            "final_trade_decision", f"### 공격적 분석가 분석\n{agg_hist}"
+                            "final_trade_decision", f"### {AGENTS['aggressive'].name} 분석\n{agg_hist}"
                         )
                     if con_hist:
                         if message_buffer.agent_status.get("Conservative Analyst") != "completed":
                             message_buffer.update_agent_status("Conservative Analyst", "in_progress")
                         message_buffer.update_report_section(
-                            "final_trade_decision", f"### 보수적 분석가 분석\n{con_hist}"
+                            "final_trade_decision", f"### {AGENTS['conservative'].name} 분석\n{con_hist}"
                         )
                     if neu_hist:
                         if message_buffer.agent_status.get("Neutral Analyst") != "completed":
                             message_buffer.update_agent_status("Neutral Analyst", "in_progress")
                         message_buffer.update_report_section(
-                            "final_trade_decision", f"### 중립적 분석가 분석\n{neu_hist}"
+                            "final_trade_decision", f"### {AGENTS['neutral'].name} 분석\n{neu_hist}"
                         )
                     if judge and message_buffer.agent_status.get("Portfolio Manager") != "completed":
                         message_buffer.update_agent_status("Portfolio Manager", "in_progress")
                         message_buffer.update_report_section(
-                            "final_trade_decision", f"### 포트폴리오 매니저 결정\n{judge}"
+                            "final_trade_decision", f"### {AGENTS['portfolio_manager'].name} 결정\n{judge}"
                         )
                         message_buffer.update_agent_status("Aggressive Analyst", "completed")
                         message_buffer.update_agent_status("Conservative Analyst", "completed")

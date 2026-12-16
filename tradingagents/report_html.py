@@ -14,6 +14,7 @@ from importlib.resources import files
 
 from markdown_it import MarkdownIt
 
+from tradingagents.agent_registry import report_file
 from tradingagents.agents.rating import display_rating, rating_direction, run_rating
 from tradingagents.charts import (
     build_financial_charts,
@@ -520,11 +521,11 @@ def render_report(ticker: str, final_state: dict, settings: dict | None, parts) 
         body.append(f'<section id="s{n}"><h2>{escape(heading)}</h2>')
         for m, (agent, _filename, text) in enumerate(written, 1):
             body.append(f'<h3 id="s{n}-{m}">{escape(agent)}</h3>\n{_render_agent_text(md, text)}')
-            if _folder == "1_analysts" and _filename == "market.md":
+            if f"{_folder}/{_filename}" == report_file("market"):
                 body.append(render_charts_html(build_market_charts(final_state.get("market_data"))))
-            if _folder == "1_analysts" and _filename == "fundamentals.md":
+            if f"{_folder}/{_filename}" == report_file("fundamentals"):
                 body.append(render_charts_html(build_financial_charts(final_state.get("fundamentals_data")), "재무 차트"))
-            if _folder == "1_analysts" and _filename == "news.md":
+            if f"{_folder}/{_filename}" == report_file("news"):
                 body.append(render_charts_html(build_macro_charts(final_state.get("macro_data")), "거시 지표 차트"))
         body.append("</section>")
 
