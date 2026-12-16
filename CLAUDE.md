@@ -26,6 +26,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - `1d. 어댑터 유닛 테스트 (tests/test_claude_code_client.py)`
 - 에픽 본문에 하위 이슈를 `- [ ] #NN` 체크리스트로 연결합니다.
 - 라벨: `epic`, `task-N`, 영역 라벨(`llm`, `data`, `cli`, `docker`, `test`) 사용.
+- 등록 절차: 요청 되짚기 → 하위 이슈는 세로로 자르고(혼자 검증되는 크기) 완료 조건은 작업 전에 실패할 수 있게 → 초안 점검·새 눈 검토 → 사용자 확인 후 발행. 단계·양식: [`docs/workflow/registration.md`](docs/workflow/registration.md).
 
 ### 2. 브랜치 → 커밋 → 푸시 → PR → 승인
 
