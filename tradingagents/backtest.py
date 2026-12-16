@@ -24,7 +24,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from tradingagents.agent_ratings import AGENT_REPORT_FILES
-from tradingagents.agents.rating import RATING_REVIEW, display_rating
+from tradingagents.agents.rating import (
+    RATING_REVIEW,
+    RATINGS_5_TIER,
+    display_rating,
+    rating_direction,
+)
 from tradingagents.dataflows.date_window import get_current_date
 from tradingagents.dataflows.krx_calendar import is_trading_day
 from tradingagents.dataflows.symbols import safe_ticker_component
@@ -101,11 +106,6 @@ class BacktestResult:
     skipped: int = 0
     failures: list[tuple[str, str, str]] = field(default_factory=list)
     settlement_failures: list[tuple[str, str]] = field(default_factory=list)
-
-
-# What each rating claims will happen, so an outcome can be scored against it.
-# Hold claims no direction, so nothing about alpha proves it right or wrong.
-_DIRECTION = {"Buy": 1, "Overweight": 1, "Hold": 0, "Underweight": -1, "Sell": -1}
 
 
 # An agent × rating cell with fewer calls than this is shown as too few to read:
@@ -271,7 +271,8 @@ def run_backtest(
 
 def _score(rating: str, alphas: list[float]) -> RatingScore:
     """Score the alphas of the calls made with one rating, by the direction it claims."""
-    direction = _DIRECTION.get(rating, 0)
+    # Hold claims no direction, so nothing about alpha proves it right or wrong.
+    direction = rating_direction(rating) or 0
     return RatingScore(
         count=len(alphas),
         hit_rate=(sum(a * direction > 0 for a in alphas) / len(alphas)) if direction else None,
@@ -370,6 +371,6 @@ def score_agent_ratings(pairs: AgentRatingPairs) -> dict[str, dict[str, RatingSc
             alphas.setdefault(agent, {}).setdefault(rating, []).append(alpha)
     return {
         agent: {rating: _score(rating, alphas[agent][rating])
-                for rating in _DIRECTION if rating in alphas[agent]}
+                for rating in RATINGS_5_TIER if rating in alphas[agent]}
         for agent in AGENT_REPORT_FILES if agent in alphas
     }
