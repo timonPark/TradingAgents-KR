@@ -80,7 +80,9 @@ def _render_report_content(value, node: str) -> str:
 
 
 # Task 14e (#110) / #126: 진행 상황 콜백의 이벤트 dict 타입. 가능한 ``type`` 값:
-#   - ``"run_start"``   : run 시작. ``ticker``, ``trade_date``.
+#   - ``"run_start"``   : run 시작. ``ticker``, ``trade_date``. 체크포인트를 쓰면
+#                          ``resumed`` (이어서 실행하는지, #267).
+#   - ``"report_saved"``: ``run(save=True)`` 이 리포트를 저장함. ``report_id`` (#266).
 #   - ``"node_start"``   : 노드 (subgraph 내부 agent 포함) 실행 시작. ``node``,
 #                          ``label``, ``started_at``.
 #   - ``"node_complete"``: 노드/분석가 완료. ``node``, ``label``,

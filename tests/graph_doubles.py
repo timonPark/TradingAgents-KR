@@ -46,8 +46,8 @@ class CliRunMixin:
         from tradingagents.graph.trading_graph import RunResult
 
         self.run_kwargs = {"save": save, "asset_type": asset_type, "portfolio": portfolio}
-        state = self.create_run_state(ticker, trade_date, asset_type, portfolio)
         thread = self.begin_checkpoint(ticker, trade_date, asset_type, portfolio)
+        state = self.create_run_state(ticker, trade_date, asset_type, portfolio)
         start = {"type": "run_start", "ticker": ticker, "trade_date": trade_date}
         if thread is not None:
             start["resumed"] = bool(getattr(self, "_resuming", False))
