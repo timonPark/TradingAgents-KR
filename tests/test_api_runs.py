@@ -773,3 +773,22 @@ def test_runner_builds_the_graph_without_debug(monkeypatch) -> None:
         run_id = client.post("/api/runs", json={"ticker": "005930", "trade_date": "2024-01-05"}).json()["run_id"]
         _wait_for(lambda: store.get(run_id).status == "done")
     assert built and not built[0].get("debug")
+
+
+def test_runner_saves_the_report_exactly_once(monkeypatch) -> None:
+    """#266: 저장은 실행 입구(graph.run)가 한 번 한다. 러너가 따로 저장하지도, 저장을 끄지도 않는다."""
+    import api.runner as runner_module
+
+    saves: list[str] = []
+
+    class _Counting(_FakeGraph):
+        def save_reports(self, final_state, ticker):
+            saves.append(ticker)
+            return super().save_reports(final_state, ticker)
+
+    monkeypatch.setattr(runner_module, "build_config", lambda req: {})
+    monkeypatch.setattr("tradingagents.graph.trading_graph.TradingAgentsGraph", _Counting)
+    with TestClient(create_app()) as client:
+        run_id = client.post("/api/runs", json={"ticker": "005930", "trade_date": "2024-01-05"}).json()["run_id"]
+        _wait_for(lambda: store.get(run_id).status == "done")
+    assert saves == ["005930"]

@@ -126,7 +126,8 @@ class TradingAgentsGraph:
                 UI 사정으로 중단되지 않도록). 콜백이 있으면 ``debug`` 와 무관하게
                 노드 시작·완료 이벤트가 나온다 (#266).
             llms: ``(deep, quick)`` 모델을 직접 넘긴다 (#266, 테스트용 seam).
-                없으면 설정대로 Claude Code 어댑터를 만든다.
+                없으면 설정대로 Claude Code 어댑터를 만든다. 넘기면 ``callbacks`` 는
+                모델에 붙이지 않는다 (그래프 실행 인자로만 쓰인다).
         """
         self.debug = debug
         self.config = config or DEFAULT_CONFIG
@@ -256,8 +257,8 @@ class TradingAgentsGraph:
 
         ``propagate`` 와 같은 순서로 돌고, ``save`` 면 리포트 트리까지 쓴 뒤
         ``report_saved`` → ``done`` 진행 이벤트를 낸다. 저장이 실패하면 예외가 올라가고
-        ``done`` 은 나오지 않는다. 저장 규칙이 따로 있는 호출처(백테스트·CLI)는
-        ``save=False`` 로 실행하고 ``save_reports`` 를 직접 부른다.
+        ``done`` 은 나오지 않는다. 저장 규칙이 따로 있는 호출처는 ``save=False`` 로
+        실행하고 ``save_reports`` 를 직접 부를 수 있다 (지금 백테스트는 ``propagate``, CLI 는 #267).
         """
         trade_date = _validate_trade_date(trade_date)
         with run_config(self.config), \
