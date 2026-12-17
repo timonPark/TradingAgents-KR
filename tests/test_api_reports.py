@@ -26,8 +26,8 @@ def _seed(results_dir: Path, report_id: str, decision: str | None, extras: dict[
         header_lines.append(f"- 등급: {decision}")
     (base / "complete_report.md").write_text("\n".join(header_lines) + "\n", encoding="utf-8")
 
-    (base / "analysts").mkdir(exist_ok=True)
-    (base / "analysts" / "market.md").write_text("## 시장\n내용", encoding="utf-8")
+    (base / "1_analysts").mkdir(exist_ok=True)
+    (base / "1_analysts" / "market.md").write_text("## 시장\n내용", encoding="utf-8")
 
     for rel, text in (extras or {}).items():
         target = base / rel
@@ -84,7 +84,7 @@ def test_get_single_returns_all_md_files(results_root: Path) -> None:
         results_root,
         "005930_20261104_083000",
         "Buy",
-        extras={"research/bull.md": "불", "trading/trader.md": "트레이더"},
+        extras={"2_research/bull.md": "불", "3_trading/trader.md": "트레이더"},
     )
 
     client = TestClient(create_app())
@@ -96,10 +96,10 @@ def test_get_single_returns_all_md_files(results_root: Path) -> None:
     assert body["decision"] == "Buy"
     paths = sorted(f["path"] for f in body["files"])
     assert paths == [
-        "analysts/market.md",
+        "1_analysts/market.md",
+        "2_research/bull.md",
+        "3_trading/trader.md",
         "complete_report.md",
-        "research/bull.md",
-        "trading/trader.md",
     ]
 
 
@@ -131,6 +131,42 @@ def test_get_single_skips_non_whitelisted_folder(results_root: Path) -> None:
     files = client.get("/api/reports/005930_20261104_083000").json()["files"]
     paths = {f["path"] for f in files}
     assert "secrets/token.md" not in paths
+
+
+def test_get_single_returns_the_section_files_save_writes(results_root: Path) -> None:
+    """#261: 실제 리포트 저장 함수가 쓴 섹션 파일을 API 가 돌려준다 (폴더 이름이 어긋나면 실패)."""
+    from tradingagents.reporting import write_report_tree
+
+    report_id = "005930_20261104_083000"
+    final_state = {
+        "market_report": "시장 본문",
+        "investment_plan": "리서치 매니저 본문",
+        "trader_investment_plan": "트레이더 본문",
+        "risk_debate_state": {"aggressive_history": "공격적 본문"},
+        "final_trade_decision": "포트폴리오 본문",
+    }
+    write_report_tree(final_state, "005930", results_root / "reports" / report_id, html=False)
+
+    files = TestClient(create_app()).get(f"/api/reports/{report_id}").json()["files"]
+    assert {f["path"]: f["content"] for f in files if f["path"] != "complete_report.md"} == {
+        "1_analysts/market.md": "시장 본문",
+        "2_research/manager.md": "리서치 매니저 본문",
+        "3_trading/trader.md": "트레이더 본문",
+        "4_risk/aggressive.md": "공격적 본문",
+        "5_portfolio/decision.md": "포트폴리오 본문",
+    }
+
+
+def test_get_single_skips_old_unnumbered_folders_and_odd_file_names(results_root: Path) -> None:
+    """레지스트리에 없는 폴더(예전 이름 ``analysts`` 등)와 패턴에 맞지 않는 파일명은 돌려주지 않는다."""
+    _seed(results_root, "005930_20261104_083000", "Buy", extras={
+        "analysts/market.md": "옛 폴더",
+        "1_analysts/Bad.txt": "패턴 밖",
+    })
+    files = TestClient(create_app()).get("/api/reports/005930_20261104_083000").json()["files"]
+    paths = {f["path"] for f in files}
+    assert "analysts/market.md" not in paths
+    assert "1_analysts/Bad.txt" not in paths
 
 
 # ---------------------------------------------------------------------------
@@ -226,8 +262,8 @@ def test_download_rejects_unknown_format(results_root: Path) -> None:
 
 def test_download_md_404_when_complete_missing(results_root: Path) -> None:
     # 섹션 파일만 있고 complete_report.md 가 없는 상황
-    (results_root / "reports" / "005930_20261104_083000" / "analysts").mkdir(parents=True)
-    (results_root / "reports" / "005930_20261104_083000" / "analysts" / "market.md").write_text("x", encoding="utf-8")
+    (results_root / "reports" / "005930_20261104_083000" / "1_analysts").mkdir(parents=True)
+    (results_root / "reports" / "005930_20261104_083000" / "1_analysts" / "market.md").write_text("x", encoding="utf-8")
     client = TestClient(create_app())
     assert client.get(
         "/api/reports/005930_20261104_083000/download?format=md"

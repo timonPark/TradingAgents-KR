@@ -39,15 +39,15 @@ interface Tree {
 	files: ReportFile[];
 }
 
-/** 섹션 라벨 — kinpaku 디자인 가드. */
+/** 섹션 라벨 — kinpaku 디자인 가드. 키는 리포트 트리의 섹션 폴더 이름 (에이전트 레지스트리, #261). */
 const SECTION_LABELS: Record<string, string> = {
 	charts: "차트 보고서",
 	complete: "전체",
-	analysts: "분석가",
-	research: "리서치",
-	trading: "트레이더",
-	risk: "리스크",
-	portfolio: "포트폴리오",
+	"1_analysts": "분석가",
+	"2_research": "리서치",
+	"3_trading": "트레이더",
+	"4_risk": "리스크",
+	"5_portfolio": "포트폴리오",
 };
 
 /** 차트 포함 HTML 보고서 탭 — 파일 목록에 없고 항상 맨 앞, 기본 선택. */
