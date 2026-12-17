@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import create_app  # noqa: E402
 from api.run_store import store  # noqa: E402
+from tests.graph_doubles import RunMixin  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +86,7 @@ def test_node_complete_event_carries_content_in_debug_mode(tmp_path) -> None:
 def test_snapshot_exposes_reports_dict(monkeypatch) -> None:
     import api.runner as runner_module
 
-    class _GraphWithReports:
+    class _GraphWithReports(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
 

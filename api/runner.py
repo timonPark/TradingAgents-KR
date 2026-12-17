@@ -1,6 +1,6 @@
 """Task 14e (#110): 분석 실행을 백그라운드 스레드에서 돌리는 러너.
 
-``TradingAgentsGraph.propagate()`` 는 동기 함수이므로 ``asyncio.run_in_executor``
+``TradingAgentsGraph.run()`` 은 동기 함수이므로 ``asyncio.run_in_executor``
 로 별도 스레드에 던지고, 그 안에서 ``progress_callback`` 으로 받은 이벤트를
 ``asyncio.run_coroutine_threadsafe`` 로 메인 루프의 큐에 push 한다.
 
@@ -13,7 +13,6 @@ import asyncio
 import logging
 import traceback
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from api.run_store import RunStore
@@ -67,8 +66,10 @@ async def _run_in_background(run_id: str, request: RunRequest, store: RunStore) 
         loop.call_soon_threadsafe(store.record, run_id, event)
 
     def graph_progress(event: dict[str, Any]) -> None:
-        # The API finishes only after reports are durably available to download.
-        if event.get("type") == "done":
+        # graph.run 은 리포트를 저장한 뒤 report_saved → done 을 낸다 (#266). 분석이 이미
+        # 끝난 뒤라 이 둘은 취소로 막지 않는다.
+        if event.get("type") in ("report_saved", "done"):
+            emit(event)
             return
         # #173: 노드 사이에서만 멈출 수 있다 — 이미 도는 노드(모델 호출)는 끝까지 돈다.
         # 취소를 알아챈 뒤에는 이벤트를 기록하지 않고 곧장 멈춘다.
@@ -83,20 +84,12 @@ async def _run_in_background(run_id: str, request: RunRequest, store: RunStore) 
 
             graph = TradingAgentsGraph(
                 selected_analysts=request.analysts,
-                debug=True,  # Task 14e: node_complete 이벤트를 받기 위함
                 config=build_config(request),
                 progress_callback=graph_progress,
             )
-            final_state, rating = graph.propagate(
-                request.ticker, request.trade_date
-            )
-            # #130: CLI 는 save_reports 를 직접 호출하지만 API 러너는 이걸 누락
-            # 하고 있어 웹에서 돌린 run 은 디스크에 리포트가 쌓이지 않았다.
-            # Task 14f 리포트 뷰어와 14f 다운로드 (#128) 가 디스크를 소스 오브
-            # 트루스로 삼으므로 여기서 CLI 와 동등하게 저장.
-            report_path = graph.save_reports(final_state, request.ticker)
-            emit({"type": "report_saved", "report_id": Path(report_path).parent.name})
-            emit({"type": "done", "decision": rating})
+            # #266: 실행·기록·리포트 저장(#130)과 report_saved → done 이벤트는 실행 입구가 맡는다.
+            # 저장이 실패하면 예외 → 아래 error (done 없음).
+            graph.run(request.ticker, request.trade_date)
         except RunCancelled:
             logger.info("run %s cancelled", run_id)
             emit({"type": "cancelled"})

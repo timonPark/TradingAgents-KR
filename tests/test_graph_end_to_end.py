@@ -435,3 +435,54 @@ def test_real_graph_stream_reports_every_invocation(tmp_path, monkeypatch, offli
     ]
     assert all(e["content"].strip() for e in completed)
     assert all(e["elapsed_ms"] is not None for e in completed)
+
+
+# --- #266: 분석 실행 입구 graph.run ------------------------------------------------
+
+def _run_graph_with(tmp_path, model, **kwargs):
+    """생성자를 건너뛰지 않고, 모델은 ``llms=`` 로 넣는다."""
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg.update(results_dir=str(tmp_path / "results"), data_cache_dir=str(tmp_path / "cache"),
+               memory_log_path=str(tmp_path / "log.md"))
+    return trading_graph.TradingAgentsGraph(config=cfg, llms=(model, model), **kwargs)
+
+
+@pytest.mark.unit
+def test_run_saves_the_report_and_streams_node_events_without_debug(tmp_path, offline):
+    events: list[dict] = []
+    graph = _run_graph_with(tmp_path, ScriptedModel(), progress_callback=events.append)
+
+    result = graph.run("NVDA", TRADE_DATE)
+
+    assert result.rating == result.final_state["final_rating"] == "Overweight"
+    assert result.report_path.name == "complete_report.md" and result.report_path.is_file()
+    assert result.report_path.parent.parent == tmp_path / "results" / "reports"
+    types = [e["type"] for e in events]
+    assert types[0] == "run_start"
+    assert "node_start" in types and "node_complete" in types          # debug 없이도
+    assert events[-2] == {"type": "report_saved", "report_id": result.report_path.parent.name}
+    assert events[-1] == {"type": "done", "decision": "Overweight"}
+    assert types.count("done") == 1
+
+
+@pytest.mark.unit
+def test_run_without_save_writes_no_report(tmp_path, offline):
+    events: list[dict] = []
+    graph = _run_graph_with(tmp_path, ScriptedModel(), progress_callback=events.append)
+
+    result = graph.run("NVDA", TRADE_DATE, save=False)
+
+    assert result.report_path is None
+    assert not (tmp_path / "results" / "reports").exists()
+    assert "report_saved" not in [e["type"] for e in events] and events[-1]["type"] == "done"
+
+
+@pytest.mark.unit
+def test_run_save_failure_raises_and_never_says_done(tmp_path, offline, monkeypatch):
+    events: list[dict] = []
+    graph = _run_graph_with(tmp_path, ScriptedModel(), progress_callback=events.append)
+    monkeypatch.setattr(graph, "save_reports", lambda *a, **k: (_ for _ in ()).throw(OSError("저장 실패")))
+
+    with pytest.raises(OSError, match="저장 실패"):
+        graph.run("NVDA", TRADE_DATE)
+    assert "done" not in [e["type"] for e in events]

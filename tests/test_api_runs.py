@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from api.main import create_app  # noqa: E402
 from api.run_store import store  # noqa: E402
+from tests.graph_doubles import RunMixin  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +24,7 @@ def _reset_store() -> None:
     store.reset()
 
 
-class _FakeGraph:
+class _FakeGraph(RunMixin):
     """TradingAgentsGraph 대체. 짧은 진행 시퀀스를 progress_callback 으로 보낸다."""
 
     def __init__(self, *, progress_callback, **kwargs) -> None:
@@ -40,7 +41,7 @@ class _FakeGraph:
         return "/tmp/reports/005930_20240105_120000/complete_report.md"
 
 
-class _FailingGraph:
+class _FailingGraph(RunMixin):
     def __init__(self, *, progress_callback, **kwargs) -> None:
         self._cb = progress_callback
 
@@ -158,7 +159,7 @@ def test_snapshot_exposes_active_node_during_run(monkeypatch) -> None:
     release = threading.Event()
     import api.runner as runner_module
 
-    class _GraphWithActive:
+    class _GraphWithActive(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
 
@@ -210,7 +211,7 @@ def test_runner_calls_save_reports_on_success(monkeypatch, tmp_path) -> None:
 
     saved: dict[str, object] = {}
 
-    class _CapturingGraph:
+    class _CapturingGraph(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
 
@@ -329,7 +330,7 @@ def _install_blocking_graph(monkeypatch, release, started):
     """propagate 가 release 될 때까지 멈춰 있는 그래프. 시작 횟수를 ``started`` 에 쌓는다."""
     import api.runner as runner_module
 
-    class _BlockingGraph:
+    class _BlockingGraph(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
 
@@ -571,7 +572,7 @@ def _install_cancellable_graph(monkeypatch, *, build_gate=None, release=None, sa
 
     saved = saved if saved is not None else []
 
-    class _Graph:
+    class _Graph(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
             if build_gate is not None:
@@ -663,7 +664,7 @@ def test_cancel_that_arrives_after_last_node_still_ends_done(monkeypatch) -> Non
 
     release = threading.Event()
 
-    class _LastNodeGraph:
+    class _LastNodeGraph(RunMixin):
         def __init__(self, *, progress_callback, **kwargs) -> None:
             self._cb = progress_callback
 
@@ -753,3 +754,22 @@ def test_graph_lets_run_cancelled_through_progress_callback() -> None:
 
     with pytest.raises(RunCancelled):
         graph._emit_progress({"type": "node_start"})
+
+
+def test_runner_builds_the_graph_without_debug(monkeypatch) -> None:
+    """#266: 진행 이벤트는 debug 를 켜지 않아도 실행 입구가 보낸다."""
+    import api.runner as runner_module
+
+    built: list[dict] = []
+
+    class _Recording(_FakeGraph):
+        def __init__(self, **kwargs) -> None:
+            built.append(kwargs)
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(runner_module, "build_config", lambda req: {})
+    monkeypatch.setattr("tradingagents.graph.trading_graph.TradingAgentsGraph", _Recording)
+    with TestClient(create_app()) as client:
+        run_id = client.post("/api/runs", json={"ticker": "005930", "trade_date": "2024-01-05"}).json()["run_id"]
+        _wait_for(lambda: store.get(run_id).status == "done")
+    assert built and not built[0].get("debug")

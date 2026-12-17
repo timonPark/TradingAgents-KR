@@ -4,6 +4,7 @@ import logging
 import os
 from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -90,6 +91,15 @@ ProgressEvent = dict[str, Any]
 ProgressCallback = Callable[[ProgressEvent], None]
 
 
+@dataclass(frozen=True)
+class RunResult:
+    """분석 한 번의 결과 (#266). ``report_path`` 는 저장하지 않았으면 None."""
+
+    final_state: dict
+    rating: str
+    report_path: Path | None
+
+
 class TradingAgentsGraph:
     """Main class that orchestrates the trading agents framework."""
 
@@ -100,6 +110,7 @@ class TradingAgentsGraph:
         config: dict[str, Any] = None,
         callbacks: list | None = None,
         progress_callback: ProgressCallback | None = None,
+        llms: tuple[Any, Any] | None = None,
     ):
         """Initialize the trading agents graph and components.
 
@@ -112,7 +123,10 @@ class TradingAgentsGraph:
                 받기 위한 훅. 각 분석가/토론/결정 단계가 끝날 때마다 한 번씩,
                 추가로 ``run_start`` / ``done`` / ``error`` 이벤트가 호출된다.
                 예외는 삼키고 ``logger.warning`` 로만 노출 (분석 실행이
-                UI 사정으로 중단되지 않도록).
+                UI 사정으로 중단되지 않도록). 콜백이 있으면 ``debug`` 와 무관하게
+                노드 시작·완료 이벤트가 나온다 (#266).
+            llms: ``(deep, quick)`` 모델을 직접 넘긴다 (#266, 테스트용 seam).
+                없으면 설정대로 Claude Code 어댑터를 만든다.
         """
         self.debug = debug
         self.config = config or DEFAULT_CONFIG
@@ -124,9 +138,12 @@ class TradingAgentsGraph:
         os.makedirs(self.config["data_cache_dir"], exist_ok=True)
         os.makedirs(self.config["results_dir"], exist_ok=True)
 
-        extra = {"callbacks": self.callbacks} if self.callbacks else {}
-        self.deep_thinking_llm = create_tier_client(self.config, "deep", **extra).get_llm()
-        self.quick_thinking_llm = create_tier_client(self.config, "quick", **extra).get_llm()
+        if llms is not None:
+            self.deep_thinking_llm, self.quick_thinking_llm = llms
+        else:
+            extra = {"callbacks": self.callbacks} if self.callbacks else {}
+            self.deep_thinking_llm = create_tier_client(self.config, "deep", **extra).get_llm()
+            self.quick_thinking_llm = create_tier_client(self.config, "quick", **extra).get_llm()
 
         self.memory_log = TradingMemoryLog(self.config)
 
@@ -232,6 +249,31 @@ class TradingAgentsGraph:
                 company_name, trade_date, asset_type=asset_type,
                 checkpoint_thread_id=thread_id_value, portfolio=portfolio,
             )
+
+    def run(self, company_name, trade_date, *, save: bool = True, html: bool = True,
+            asset_type: str = "stock", portfolio=None) -> RunResult:
+        """분석 한 번의 입구 (#266): 실행 → 기록 → (``save`` 면) 리포트 저장.
+
+        ``propagate`` 와 같은 순서로 돌고, ``save`` 면 리포트 트리까지 쓴 뒤
+        ``report_saved`` → ``done`` 진행 이벤트를 낸다. 저장이 실패하면 예외가 올라가고
+        ``done`` 은 나오지 않는다. 저장 규칙이 따로 있는 호출처(백테스트·CLI)는
+        ``save=False`` 로 실행하고 ``save_reports`` 를 직접 부른다.
+        """
+        trade_date = _validate_trade_date(trade_date)
+        with run_config(self.config), \
+                self.checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
+            # 진행 콜백이 있으면 debug 가 아니어도 노드 이벤트를 낸다. done 은 저장 뒤에.
+            final_state, rating = self._run_graph(
+                company_name, trade_date, asset_type=asset_type,
+                checkpoint_thread_id=thread_id_value, portfolio=portfolio,
+                stream=self.debug or self.progress_callback is not None, finish=False,
+            )
+        report_path = None
+        if save:
+            report_path = Path(self.save_reports(final_state, company_name, html=html))
+            self._emit_progress({"type": "report_saved", "report_id": report_path.parent.name})
+        self._emit_progress({"type": "done", "decision": rating})
+        return RunResult(final_state, rating, report_path)
 
     def begin_checkpoint(self, company_name, trade_date, asset_type: str = "stock", portfolio=None) -> str | None:
         """Recompile the graph with a per-ticker checkpointer and return the
@@ -421,8 +463,15 @@ class TradingAgentsGraph:
         )
 
     def _run_graph(self, company_name, trade_date, asset_type: str = "stock",
-                   checkpoint_thread_id: str | None = None, portfolio=None):
-        """Execute the graph and write the resulting state to disk and memory log."""
+                   checkpoint_thread_id: str | None = None, portfolio=None,
+                   stream: bool | None = None, finish: bool = True):
+        """Execute the graph and write the resulting state to disk and memory log.
+
+        ``stream`` (default: ``debug``) streams node events; ``finish`` emits ``done`` here
+        (``run`` emits it itself after saving the report, #266).
+        """
+        if stream is None:
+            stream = self.debug
         init_agent_state = self.create_run_state(company_name, trade_date, asset_type, portfolio)
         args = self.propagator.get_graph_args()
 
@@ -436,12 +485,15 @@ class TradingAgentsGraph:
         self._emit_progress({"type": "run_start", "ticker": company_name, "trade_date": str(trade_date)})
         # Stream task completions in execution order. State updates only build
         # final_state; they must not synthesize additional completion events.
-        if self.debug:
+        # ``run`` streams for a progress callback without debug's console output (#266).
+        if stream:
             # A state repeats the messages before it, so each prints once (#1027).
             final_state, printed = {}, set()
             for event in self._iter_graph_events(graph_input, **args):
                 kind = event["kind"]
                 if kind == "message":
+                    if not self.debug:
+                        continue
                     for msg in event["messages"]:
                         key = (
                             getattr(msg, "id", None)
@@ -481,7 +533,8 @@ class TradingAgentsGraph:
         self.clear_checkpoint_on_success(company_name, trade_date, asset_type, portfolio)
 
         rating = run_rating(final_state)
-        self._emit_progress({"type": "done", "decision": rating})
+        if finish:
+            self._emit_progress({"type": "done", "decision": rating})
         return final_state, rating
 
     def _emit_progress(self, event: ProgressEvent) -> None:
