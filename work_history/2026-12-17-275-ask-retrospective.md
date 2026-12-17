@@ -1,7 +1,7 @@
 # [#275] PR 보고 때 회고 제안을 보여 주고 등록 여부를 묻는다
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/275
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/277
 - 브랜치: docs/275-ask-retrospective
 - 작업 기간: 2026-12-17
 
