@@ -1,7 +1,7 @@
 # [#255] 분석가 출력 키 한 곳 선언·누락 검사
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/255
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/259
 - 브랜치: refactor/255-analyst-output-keys
 - 작업 기간: 2026-12-17
 
