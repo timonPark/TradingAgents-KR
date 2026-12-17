@@ -1,7 +1,7 @@
 # [#276] 브라우저 등 화면에 띄우는 도구는 실행 전에 묻는다
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/276
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/278
 - 브랜치: docs/276-ask-before-browser
 - 작업 기간: 2026-12-17
 
