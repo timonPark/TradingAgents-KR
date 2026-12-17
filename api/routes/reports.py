@@ -8,15 +8,10 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from api.reports_store import (
-    _REPORT_ID_PATTERN,
-    _results_root,
-    get_report,
-    list_reports,
-    read_report_meta,
-)
+from api.reports_store import get_report, list_reports, read_report_meta
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.report_html import prepare_html_for_pdf
+from tradingagents.report_tree import open_report, read_header
 
 router = APIRouter()
 
@@ -90,35 +85,19 @@ def list_all(
 @router.get("/{report_id}", response_model=ReportTreeOut)
 def get_single(report_id: str) -> ReportTreeOut:
     try:
-        files = get_report(DEFAULT_CONFIG["results_dir"], report_id)
+        report, files = get_report(DEFAULT_CONFIG["results_dir"], report_id)
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
-    ticker = report_id.split("_")[0]
-    stamp_raw = report_id[7:]
-    from api.reports_store import _parse_stamp
-
-    # decision 은 리스트에서 다시 계산 (단일 조회 시 효율 낮지만 복제 피함)
-    decision: str | None = None
-    for f in files:
-        if f.path == "complete_report.md":
-            from api.reports_store import rating_from_header_line
-
-            for line in f.content.splitlines()[:20]:
-                decision = rating_from_header_line(line)
-                if decision:
-                    break
-            break
-
-    trade_date, agent_ratings = read_report_meta(DEFAULT_CONFIG["results_dir"], report_id)
+    trade_date, agent_ratings = read_report_meta(report)
     return ReportTreeOut(
-        report_id=report_id,
-        ticker=ticker,
-        name=_lookup_name(ticker),
-        stamp=_parse_stamp(stamp_raw),
-        decision=decision,
+        report_id=report.report_id,
+        ticker=report.ticker,
+        name=_lookup_name(report.ticker),
+        stamp=report.stamp,
+        decision=read_header(report.path / "complete_report.md")[0],
         trade_date=trade_date,
         agent_ratings=agent_ratings,
         files=[ReportFileOut(path=f.path, content=f.content) for f in files],
@@ -133,24 +112,12 @@ DownloadFormat = Literal["md", "html", "pdf"]
 
 
 def _safe_report_dir(report_id: str) -> Path:
-    if not _REPORT_ID_PATTERN.match(report_id):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"invalid report_id: {report_id!r}"
-        )
-    root = _results_root(DEFAULT_CONFIG["results_dir"])
-    report_dir = (root / report_id).resolve()
     try:
-        report_dir.relative_to(root)
+        return open_report(DEFAULT_CONFIG["results_dir"], report_id).path
     except ValueError as exc:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            f"report_id escapes results root: {report_id!r}",
-        ) from exc
-    if not report_dir.is_dir():
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, f"report not found: {report_id}"
-        )
-    return report_dir
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
 def _attachment(filename: str) -> str:

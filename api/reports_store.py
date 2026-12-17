@@ -6,27 +6,17 @@
 
 from __future__ import annotations
 
-import logging
-import re
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from pathlib import Path
 
-from tradingagents.agent_registry import TEAMS
 from tradingagents.report_tree import (
-    REPORT_ID_PATTERN as _REPORT_ID_PATTERN,
-    rating_from_header_line,  # noqa: F401 — api/routes/reports.py 가 여기서 가져간다
-    read_agent_ratings as _read_agent_ratings,
-    read_header as _read_header,
-    reports_root as _results_root,
+    StoredReport,
+    iter_reports,
+    open_report,
+    read_agent_ratings,
+    read_header,
+    section_files,
 )
-
-logger = logging.getLogger(__name__)
-
-# 리포트 파일명은 섹션(폴더) 또는 complete_report 중 하나만. 임의 파일 접근 차단.
-# 섹션 폴더는 리포트를 쓰는 쪽과 같은 에이전트 레지스트리에서 가져온다 (#261).
-_SECTION_FOLDERS = tuple(team.folder for team in TEAMS)
-_SECTION_FILE_PATTERN = re.compile(r"^[a-z_]+\.md$")
 
 
 @dataclass(frozen=True)
@@ -49,19 +39,9 @@ class ReportFile:
     content: str
 
 
-def _parse_stamp(raw: str) -> str:
-    """``YYYYMMDD_HHMMSS`` → ISO 8601 (초 단위)."""
-    try:
-        dt = datetime.strptime(raw, "%Y%m%d_%H%M%S")
-    except ValueError:
-        return raw
-    return dt.isoformat()
-
-
-def read_report_meta(results_dir: str | Path, report_id: str) -> tuple[str | None, dict[str, str]]:
-    """한 리포트의 (분석 기준일, 에이전트별 등급). ``report_id`` 는 이미 검증된 값이어야 한다."""
-    report_dir = _results_root(results_dir) / report_id
-    return _read_header(report_dir / "complete_report.md")[1], _read_agent_ratings(report_dir)
+def read_report_meta(report: StoredReport) -> tuple[str | None, dict[str, str]]:
+    """한 리포트의 (분석 기준일, 에이전트별 등급)."""
+    return read_header(report.path / "complete_report.md")[1], read_agent_ratings(report.path)
 
 
 def list_reports(
@@ -76,81 +56,43 @@ def list_reports(
     ``ticker``/``trade_date`` 를 주면 **먼저 거른 뒤** ``limit`` 을 적용한다 (#174).
     에이전트별 등급은 남은 ``limit`` 개만 읽는다.
     """
-    root = _results_root(results_dir)
-    if not root.exists():
-        return []
-
-    summaries: list[ReportSummary] = []
-    for child in root.iterdir():
-        if not child.is_dir():
+    summaries: list[tuple[ReportSummary, Path]] = []
+    for report in iter_reports(results_dir):
+        if ticker is not None and report.ticker != ticker:
             continue
-        match = _REPORT_ID_PATTERN.match(child.name)
-        if not match:
-            continue
-        report_ticker = match.group(1)
-        if ticker is not None and report_ticker != ticker:
-            continue
-        stamp_raw = f"{match.group(2)}_{match.group(3)}"
-        decision, report_date = _read_header(child / "complete_report.md")
+        decision, report_date = read_header(report.path / "complete_report.md")
         if trade_date is not None and report_date != trade_date:
             continue
-        summaries.append(
+        summaries.append((
             ReportSummary(
-                report_id=child.name,
-                ticker=report_ticker,
-                stamp=_parse_stamp(stamp_raw),
+                report_id=report.report_id,
+                ticker=report.ticker,
+                stamp=report.stamp,
                 decision=decision,
                 trade_date=report_date,
-            )
-        )
+            ),
+            report.path,
+        ))
 
-    summaries.sort(key=lambda s: s.stamp, reverse=True)
+    summaries.sort(key=lambda pair: pair[0].stamp, reverse=True)
     return [
-        replace(s, agent_ratings=_read_agent_ratings(root / s.report_id))
-        for s in summaries[:limit]
+        replace(summary, agent_ratings=read_agent_ratings(path))
+        for summary, path in summaries[:limit]
     ]
 
 
-def get_report(results_dir: str | Path, report_id: str) -> list[ReportFile]:
-    """단일 리포트 트리의 마크다운 파일 전체를 돌려준다.
+def get_report(results_dir: str | Path, report_id: str) -> tuple[StoredReport, list[ReportFile]]:
+    """단일 리포트와 그 트리의 마크다운 파일 전체 (``complete_report.md`` 먼저, 그다음 섹션 파일).
 
     Raises:
-        ValueError: ``report_id`` 가 패턴에 맞지 않음.
+        ValueError: ``report_id`` 가 패턴에 맞지 않거나 결과 폴더 밖을 가리킴.
         FileNotFoundError: 디렉터리가 없음.
     """
-    if not _REPORT_ID_PATTERN.match(report_id):
-        raise ValueError(f"invalid report_id: {report_id!r}")
-
-    root = _results_root(results_dir)
-    report_dir = (root / report_id).resolve()
-    try:
-        report_dir.relative_to(root)
-    except ValueError as exc:
-        raise ValueError(f"report_id escapes results root: {report_id!r}") from exc
-
-    if not report_dir.is_dir():
-        raise FileNotFoundError(f"report not found: {report_id}")
-
+    report = open_report(results_dir, report_id)
     files: list[ReportFile] = []
-
-    complete = report_dir / "complete_report.md"
+    complete = report.path / "complete_report.md"
     if complete.is_file():
         files.append(ReportFile(path="complete_report.md", content=complete.read_text(encoding="utf-8")))
-
-    for folder in _SECTION_FOLDERS:
-        folder_dir = report_dir / folder
-        if not folder_dir.is_dir():
-            continue
-        for md in sorted(folder_dir.iterdir()):
-            if not md.is_file():
-                continue
-            if not _SECTION_FILE_PATTERN.match(md.name):
-                continue
-            files.append(
-                ReportFile(
-                    path=f"{folder}/{md.name}",
-                    content=md.read_text(encoding="utf-8"),
-                )
-            )
-
-    return files
+    for relative, md in section_files(report.path):
+        files.append(ReportFile(path=relative, content=md.read_text(encoding="utf-8")))
+    return report, files
