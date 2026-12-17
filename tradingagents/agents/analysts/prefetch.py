@@ -5,14 +5,13 @@ market·news·fundamentals 분석가가 같은 순서로 쓰는 부분을 모았
 - 사전조회 도구 호출이 실패하면 예외 대신 실패 문구를 돌려준다 (분석가 중단 방지).
 - 사전조회 블록을 주입하는 공통 system 머리말로 프롬프트를 만든다.
 
-실패 문구의 표지 ``PREFETCH_FAILED`` 는 만드는 쪽(분석가)과 읽는 쪽(``charts``)이
-같이 쓴다. 모델 프롬프트도 이 문구를 읽으므로 형식을 바꾸지 않는다.
+실패 문구의 표지 ``PREFETCH_FAILED`` 는 수집 실패 판정(``dataflows/failures.py``, #265)에
+있고, 읽는 쪽은 그 판정 함수를 쓴다. 모델 프롬프트도 이 문구를 읽으므로 형식을 바꾸지 않는다.
 """
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
-# 사전조회 실패 문구의 시작. 전체 형식: ``[prefetch failed: <예외 타입>: <메시지>]``
-PREFETCH_FAILED = "[prefetch failed"
+from tradingagents.dataflows.failures import PREFETCH_FAILED
 
 
 def prefetch_failed(exc: Exception) -> str:

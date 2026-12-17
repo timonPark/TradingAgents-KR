@@ -40,6 +40,16 @@ LLM 호출 깊이를 두 단계로 나눈 구분. 어댑터가 티어별로 다�
 - 분석가당 LLM 호출이 **3~5회 → 1회** 로 감소합니다.
 - 반대 급부: LLM 이 "어떤 지표를 뽑을지" 동적으로 선택하지 못합니다 — 고정 메뉴만 주어집니다.
 
+## 수집 실패 문구 (Fetch failure text)
+
+사전조회한 데이터 자리에 데이터 대신 들어가는 실패 표시. 분석가 프롬프트와 리포트 차트가 읽으며, "데이터가 없다" 와 구분됩니다. 판정은 `tradingagents/dataflows/failures.py::failure_reason` 한 곳에서 합니다 (#265).
+
+- `[prefetch failed: …]` — 분석가 사전조회에서 예외가 남 (예: DART 키 없음)
+- `DATA_UNAVAILABLE: …` — 라우터: vendor 가 응답하지 못함 (호출 실패, 선택 카테고리의 키 없음)
+- `NO_DATA_AVAILABLE: …` — 라우터: vendor 가 답했지만 쓸 데이터가 없음 (잘못된 종목 등)
+- `[KRX 수급 조회 실패: …]` — 투자자 수급의 KRX·네이버가 모두 실패
+- 정상적으로 비어 있는 결과("최근 30일간 공시가 없습니다" 등)는 수집 실패가 **아닙니다**. 차트는 수집 실패면 그 사유를, 정말 관측값이 없을 때만 "데이터가 없어 그리지 못했습니다" 를 보여 줍니다.
+
 ## 헤드리스 LLM 어댑터 (Headless LLM adapter)
 
 Claude Code CLI 를 subprocess 로 호출해 LangChain `BaseChatModel` 인터페이스로 포장한 어댑터. 외부 API SDK 를 통한 provider 추상화는 이 포크에서 전부 제거됩니다 ([[ADR-0001]] 참조).

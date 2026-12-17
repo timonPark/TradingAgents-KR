@@ -229,6 +229,16 @@ def test_no_market_data_means_no_chart_area():
 
 
 @pytest.mark.unit
+def test_router_no_data_is_a_stated_gap_not_missing_price_data():
+    # #265: 라우터의 NO_DATA_AVAILABLE 은 "가격 데이터가 없어" 가 아니라 그 사유로 보인다.
+    no_data = "NO_DATA_AVAILABLE: No usable market data for '000000' from any configured vendor."
+    by_title = {i.title: i.reason for i in build_market_charts(
+        {"ohlcv": no_data, "indicators": no_data, "investor_flow": ""})}
+    assert by_title["가격과 이동평균"] == no_data
+    assert by_title["RSI (최근 30일)"] == no_data
+
+
+@pytest.mark.unit
 def test_failed_prefetch_is_a_stated_gap_not_an_empty_chart():
     failed = "[KRX 수급 조회 실패: KRX: 로그인 거부; 네이버 증권: HTTP 500 — 수급 데이터 없음]"
     items = build_market_charts({
@@ -329,6 +339,18 @@ def test_macro_failure_is_a_stated_gap_and_others_still_draw():
     assert isinstance(kinds["국고채 10년 금리"], Chart)
     assert isinstance(kinds["소비자물가지수"], ChartGap) and "HTTP 500" in kinds["소비자물가지수"].reason
     assert isinstance(kinds["원/달러 환율"], ChartGap) and "prefetch failed" in kinds["원/달러 환율"].reason
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    "DATA_UNAVAILABLE: optional macro_data could not be retrieved (ECOS_API_KEY 없음).",
+    "NO_DATA_AVAILABLE: No usable market data for 'cpi' from any configured vendor.",
+])
+def test_macro_router_failures_show_the_failure_not_no_observations(failure):
+    # #265: 라우터 실패 문구는 "관측 데이터 없음" 이 아니라 실패 사유로 보인다.
+    [gap] = charts.build_macro_charts({"cpi": failure})
+    assert isinstance(gap, ChartGap)
+    assert gap.reason == failure.splitlines()[0][:160]
 
 
 @pytest.mark.unit
