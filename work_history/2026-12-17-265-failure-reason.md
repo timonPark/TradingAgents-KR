@@ -1,7 +1,7 @@
 # [#265] 수집 실패 판정 함수 하나로 — 실패가 '관측 데이터 없음' 으로 보이는 결함
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/265
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/272
 - 브랜치: fix/265-failure-reason
 - 작업 기간: 2026-12-17
 
