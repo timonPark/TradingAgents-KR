@@ -43,6 +43,16 @@ def test_open_report_tells_invalid_id_from_missing_report(tmp_path):
 
 
 @pytest.mark.unit
+def test_open_report_rejects_a_report_link_that_points_outside_the_results(tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "005930_20261104_083000").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="escapes results root"):
+        open_report(tmp_path, "005930_20261104_083000")
+
+
+@pytest.mark.unit
 def test_section_files_follow_registry_folders_and_file_pattern(tmp_path):
     path = _report(tmp_path, "005930_20261104_083000")
     for relative in ("2_research/bull.md", "1_analysts/news.md", "1_analysts/market.md",

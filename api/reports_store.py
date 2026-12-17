@@ -39,9 +39,10 @@ class ReportFile:
     content: str
 
 
-def read_report_meta(report: StoredReport) -> tuple[str | None, dict[str, str]]:
-    """한 리포트의 (분석 기준일, 에이전트별 등급)."""
-    return read_header(report.path / "complete_report.md")[1], read_agent_ratings(report.path)
+def read_report_meta(report: StoredReport) -> tuple[str | None, str | None, dict[str, str]]:
+    """한 리포트의 (최종 등급, 분석 기준일, 에이전트별 등급)."""
+    decision, trade_date = read_header(report.path / "complete_report.md")
+    return decision, trade_date, read_agent_ratings(report.path)
 
 
 def list_reports(

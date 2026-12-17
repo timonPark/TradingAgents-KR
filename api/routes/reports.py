@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from api.reports_store import get_report, list_reports, read_report_meta
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.report_html import prepare_html_for_pdf
-from tradingagents.report_tree import open_report, read_header
+from tradingagents.report_tree import open_report
 
 router = APIRouter()
 
@@ -91,13 +91,13 @@ def get_single(report_id: str) -> ReportTreeOut:
     except FileNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
-    trade_date, agent_ratings = read_report_meta(report)
+    decision, trade_date, agent_ratings = read_report_meta(report)
     return ReportTreeOut(
         report_id=report.report_id,
         ticker=report.ticker,
         name=_lookup_name(report.ticker),
         stamp=report.stamp,
-        decision=read_header(report.path / "complete_report.md")[0],
+        decision=decision,
         trade_date=trade_date,
         agent_ratings=agent_ratings,
         files=[ReportFileOut(path=f.path, content=f.content) for f in files],
