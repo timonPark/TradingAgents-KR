@@ -147,3 +147,20 @@ def test_get_news_does_not_keep_data_unavailable(monkeypatch):
         second = get_news.func("005930", "2026-11-19", "2026-11-26")
 
     assert first.startswith("DATA_UNAVAILABLE") and second == "## 뉴스"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    "DATA_UNAVAILABLE: 장애",
+    "NO_DATA_AVAILABLE: 없음",
+    "[prefetch failed: RuntimeError: x]",
+])
+def test_get_news_tool_does_not_keep_any_failure_text(monkeypatch, failure):
+    # #265: 실패 문구는 어떤 종류든 저장하지 않아 다음 조회가 다시 시도한다.
+    asked = []
+    monkeypatch.setattr("tradingagents.agents.tools.route_to_vendor",
+                        lambda method, *args: asked.append(args) or failure)
+    with run_config({}):
+        for _ in range(2):
+            get_news.func("005930", "2026-11-19", "2026-11-26")
+    assert len(asked) == 2

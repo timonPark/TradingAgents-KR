@@ -12,6 +12,7 @@ from langgraph.prebuilt import InjectedState
 from tradingagents.dataflows import run_cache
 from tradingagents.dataflows.date_window import as_of, as_of_window
 from tradingagents.dataflows.errors import NoMarketDataError, VendorUnavailableError
+from tradingagents.dataflows.failures import failure_reason
 from tradingagents.dataflows.router import no_data_available, route_to_vendor, vendor_unavailable
 from tradingagents.dataflows.vendors.pykrx import (
     build_market_snapshot as build_verified_market_snapshot,
@@ -245,7 +246,7 @@ def get_news(
     return run_cache.cached(
         ("get_news", ticker, start_date, end_date),
         lambda: route_to_vendor("get_news", ticker, start_date, end_date),
-        keep=lambda result: not result.startswith("DATA_UNAVAILABLE"),
+        keep=lambda result: failure_reason(result) is None,   # 실패는 다시 시도하게 저장하지 않는다
     )
 
 

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from html import escape
 
 from tradingagents.agent_registry import AGENTS
-from tradingagents.agents.analysts.prefetch import PREFETCH_FAILED
+from tradingagents.dataflows.failures import failure_reason
 
 # 차트 공통 크기 (viewBox). 페이지에서 폭에 맞춰 늘어난다.
 _W, _H = 660, 260
@@ -123,7 +123,7 @@ def parse_investor_flow(text: str) -> InvestorFlow | None:
     - 네이버 증권: ``(단위: 주, 출처: 네이버 증권)`` + 일자별 표의 ``합계`` 행
     """
     text = text or ""
-    if text.lstrip().startswith("[") or "단위:" not in text:
+    if failure_reason(text) is not None or "단위:" not in text:
         return None
     unit_match = re.search(r"단위:\s*(원|주)", text)
     source_match = re.search(r"출처:\s*([^)\n]+)", text)
@@ -353,9 +353,6 @@ def investor_flow_chart(flow: InvestorFlow) -> Chart | None:
 # 시장 분석가 차트 묶음
 # ---------------------------------------------------------------------------
 
-_FAILED_MARK = (PREFETCH_FAILED, "[KRX 수급 조회 실패")
-
-
 def _sma(rows: list[tuple[str, float]], window: int) -> list[tuple[str, float]]:
     out = []
     for i in range(window - 1, len(rows)):
@@ -364,12 +361,7 @@ def _sma(rows: list[tuple[str, float]], window: int) -> list[tuple[str, float]]:
 
 
 def _reason(text: str, default: str) -> str:
-    text = (text or "").strip()
-    if not text:
-        return default
-    if text.startswith(_FAILED_MARK):
-        return text[:160]
-    return default
+    return failure_reason(text) or default
 
 
 def build_market_charts(market_data: dict[str, str] | None) -> list[Chart | ChartGap]:
@@ -470,11 +462,8 @@ _MACRO_ORDER = (
 
 
 def _macro_gap_reason(text: str) -> str:
-    """수집 실패 문구(``[prefetch failed …]``/``DATA_UNAVAILABLE …``)는 그대로, 아니면 기본 사유."""
-    first = (text or "").strip().splitlines()[0][:160] if (text or "").strip() else ""
-    if first.startswith((PREFETCH_FAILED, "DATA_UNAVAILABLE")):
-        return first
-    return "관측 데이터가 없어 그리지 못했습니다."
+    """수집 실패면 그 사유, 아니면 기본 사유 (#265: 실패가 "관측 데이터 없음" 으로 보이지 않게)."""
+    return failure_reason(text) or "관측 데이터가 없어 그리지 못했습니다."
 
 
 def _ecos_date(raw: str) -> str | None:

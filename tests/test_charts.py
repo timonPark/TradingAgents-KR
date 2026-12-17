@@ -332,6 +332,18 @@ def test_macro_failure_is_a_stated_gap_and_others_still_draw():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("failure", [
+    "DATA_UNAVAILABLE: optional macro_data could not be retrieved (ECOS_API_KEY 없음).",
+    "NO_DATA_AVAILABLE: No usable market data for 'cpi' from any configured vendor.",
+])
+def test_macro_router_failures_show_the_failure_not_no_observations(failure):
+    # #265: 라우터 실패 문구는 "관측 데이터 없음" 이 아니라 실패 사유로 보인다.
+    [gap] = charts.build_macro_charts({"cpi": failure})
+    assert isinstance(gap, ChartGap)
+    assert gap.reason == failure.splitlines()[0][:160]
+
+
+@pytest.mark.unit
 def test_macro_single_observation_is_a_gap_not_a_dot():
     items = charts.build_macro_charts({"treasury_10y": _ecos_section(rows=[("20261104", "3.968")])})
     assert isinstance(items[0], ChartGap) and "1개" in items[0].reason
