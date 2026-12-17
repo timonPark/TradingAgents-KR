@@ -1,7 +1,7 @@
 # [#261] 리포트 API 가 섹션 파일을 돌려주고 웹에 섹션 탭 표시
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/261
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/268
 - 브랜치: fix/261-report-section-files
 - 작업 기간: 2026-12-17
 
