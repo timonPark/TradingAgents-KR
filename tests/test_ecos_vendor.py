@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tradingagents.dataflows.errors import VendorNotConfiguredError
+from tradingagents.dataflows.errors import VendorNotConfiguredError, VendorUnavailableError
 from tradingagents.dataflows.vendors import ecos
 
 
@@ -36,11 +36,10 @@ def test_missing_api_key_raises_typed_error(monkeypatch):
 
 @pytest.mark.unit
 def test_get_macro_data_without_key_returns_fail_safe(monkeypatch):
-    """키 없음 → 사람 읽기 쉬운 안내, 예외 아님."""
+    """키 없음 → ``EcosNotConfiguredError`` (#264). 라우터가 선택 카테고리 실패 문구로 바꾼다."""
     monkeypatch.delenv("ECOS_API_KEY", raising=False)
-    out = ecos.get_macro_data("base_rate", "2026-11-03")
-    assert "ECOS 조회 실패" in out
-    assert "ECOS_API_KEY" in out
+    with pytest.raises(ecos.EcosNotConfiguredError, match="ECOS_API_KEY"):
+        ecos.get_macro_data("base_rate", "2026-11-03")
 
 
 # ---------- 지표 매핑 ----------
@@ -150,23 +149,20 @@ def test_get_macro_data_handles_ecos_result_error(api_key):
     with patch(
         "tradingagents.dataflows.vendors.ecos.get_scrubbed",
         return_value=_ok_response(payload),
-    ):
-        out = ecos.get_macro_data("base_rate", "2026-11-03")
-    assert "ECOS 조회 실패" in out
-    assert "100" in out
+    ), pytest.raises(VendorUnavailableError, match="ECOS 조회 실패.*100"):
+        ecos.get_macro_data("base_rate", "2026-11-03")
 
 
 @pytest.mark.unit
 def test_get_macro_data_handles_bad_date_format(api_key):
-    out = ecos.get_macro_data("base_rate", "not-a-date")
-    assert "잘못된 날짜 형식" in out
+    with pytest.raises(ValueError, match="잘못된 날짜 형식"):
+        ecos.get_macro_data("base_rate", "not-a-date")
 
 
 @pytest.mark.unit
 def test_get_macro_data_handles_unknown_indicator(api_key):
-    out = ecos.get_macro_data("fake_indicator", "2026-11-03")
-    assert "ECOS 조회 실패" in out
-    assert "지원되는 ECOS 지표 alias" in out
+    with pytest.raises(ValueError, match="지원되는 ECOS 지표 alias"):
+        ecos.get_macro_data("fake_indicator", "2026-11-03")
 
 
 @pytest.mark.unit
@@ -175,10 +171,8 @@ def test_get_macro_data_handles_http_error(api_key):
     with patch(
         "tradingagents.dataflows.vendors.ecos.get_scrubbed",
         return_value=err,
-    ):
-        out = ecos.get_macro_data("base_rate", "2026-11-03")
-    assert "ECOS 조회 실패" in out
-    assert "500" in out
+    ), pytest.raises(VendorUnavailableError, match="ECOS 조회 실패.*500"):
+        ecos.get_macro_data("base_rate", "2026-11-03")
 
 
 @pytest.mark.unit
@@ -186,10 +180,8 @@ def test_get_macro_data_handles_network_exception(api_key):
     with patch(
         "tradingagents.dataflows.vendors.ecos.get_scrubbed",
         side_effect=ConnectionError("boom"),
-    ):
-        out = ecos.get_macro_data("base_rate", "2026-11-03")
-    assert "ECOS 조회 실패" in out
-    assert "boom" in out
+    ), pytest.raises(VendorUnavailableError, match="ECOS 조회 실패.*boom"):
+        ecos.get_macro_data("base_rate", "2026-11-03")
 
 
 @pytest.mark.unit
