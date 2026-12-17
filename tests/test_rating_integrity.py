@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 import cli.run as cli_run
+from tests.graph_doubles import CliRunMixin
 from tradingagents.agents.rating import RATING_REVIEW, extract_rating, parse_rating
 
 INVERTED = ("The aggressive analyst pushed hard for a Buy on the AI backlog, but the "
@@ -119,7 +120,7 @@ def test_the_cli_says_when_a_run_produced_no_usable_rating(monkeypatch, tmp_path
 
     printed = []
 
-    class _Graph:
+    class _Graph(CliRunMixin):
         graph = propagator = None
 
         def create_run_state(self, *a, **k):
@@ -149,7 +150,7 @@ def test_the_cli_says_when_a_run_produced_no_usable_rating(monkeypatch, tmp_path
     fake = _Graph()
     fake.graph = fake
     fake.propagator = fake
-    monkeypatch.setattr(cli_run, "TradingAgentsGraph", lambda *a, **k: fake)
+    monkeypatch.setattr(cli_run, "TradingAgentsGraph", lambda *a, **k: fake.built(**k))
     monkeypatch.setattr(cli_run, "create_layout", lambda: None)
     monkeypatch.setattr(cli_run, "update_display", lambda *a, **k: None)
     monkeypatch.setattr(cli_run, "Live", type("L", (), {"__init__": lambda s, *a, **k: None,
