@@ -49,11 +49,8 @@ def _analyst_graph(spec, agent):
     LangGraph `ToolNode` 와 조건부 엣지, `WRAP_UP` 로직은 전부 제거되었습니다 —
     남은 것은 "START → agent → END" 뿐.
     """
-    fields: dict[str, type] = {spec.report_key: str}
-    if spec.data_key:   # 보고서 차트의 원본 (#144) — 서브그래프 밖으로 내보낸다
-        fields[spec.data_key] = dict
-    for key in spec.extra_data_keys:
-        fields[key] = dict
+    # 출력 키의 타입은 AgentState 에서 가져온다 — AgentState 에 없는 키면 여기서 KeyError (#255)
+    fields = {key: AgentState.__annotations__[key] for key in spec.output_keys}
     output = TypedDict(f"{spec.key.capitalize()}Report", fields)
     graph = StateGraph(AgentState, output_schema=output)
     graph.add_node("agent", agent)

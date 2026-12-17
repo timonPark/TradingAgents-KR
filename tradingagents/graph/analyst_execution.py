@@ -15,6 +15,12 @@ class AnalystNodeSpec:
     # 같은 이유로 최종 상태까지 내보낼 추가 키 (#166: 뉴스 분석가의 핵심 이슈)
     extra_data_keys: tuple[str, ...] = ()
 
+    @property
+    def output_keys(self) -> tuple[str, ...]:
+        """분석가가 부모 상태로 내보내는 키 전부 (#255). 서브그래프 output_schema 가 이것으로 만들어진다."""
+        data_keys = (self.data_key,) if self.data_key else ()
+        return (self.report_key, *data_keys, *self.extra_data_keys)
+
 
 @dataclass(frozen=True)
 class AnalystExecutionPlan:

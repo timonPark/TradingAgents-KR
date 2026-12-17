@@ -83,6 +83,7 @@ i18n 경계를 정의하는 이원 구분.
 - **리포트 경로**(`report_path`): 리포트에 쓰는 state 값. 토론 에이전트는 누적 history(`bull_history` 등).
 - **진행 본문 경로**(`live_path`): 진행 화면에 보이는 이번 호출의 출력. 토론 에이전트는 `current_response` 등.
 - 감성 분석가의 키는 레지스트리에서 `sentiment`, 분석가 선택·저장 설정에서는 `social` 입니다 (기존 설정 호환).
+- **분석가 출력 키**(`AnalystNodeSpec.output_keys`, #255): 분석가가 부모 상태로 내보내는 키 — 리포트 키(레지스트리)와 차트 원본 데이터 키(`ANALYST_NODE_SPECS` 의 `data_key`·`extra_data_keys`). 분석가 서브그래프의 output_schema 가 이것으로 만들어지므로, 분석가가 새 키를 돌려주면 여기에 올려야 최종 상태에 남습니다. 모두 `AgentState` 필드여야 하고, 분석가 반환값과 같아야 합니다 (테스트가 검사).
 
 ## 에이전트별 등급 (Agent ratings)
 
