@@ -334,3 +334,15 @@ def test_krx_query_lets_a_login_failure_through():
     with patch("tradingagents.dataflows.vendors.krx_session.get_session",
                side_effect=KrxLoginError("거부", code="CD007")), pytest.raises(KrxLoginError):
         pykrx.krx_query(lambda *a: pd.DataFrame(), subject="005930")
+
+
+@pytest.mark.unit
+def test_investor_failure_text_uses_the_krx_query_diagnosis():
+    # krx_query 가 담은 원인 진단만 보여 준다 ("No market data for …" 머리말 없이).
+    from tradingagents.dataflows.errors import VendorUnavailableError
+
+    with patch(FETCH_KRX, side_effect=NoMarketDataError("005930", "005930", "KeyError: '거래대금'. 형식 진단")), \
+            patch(FETCH_NAVER, side_effect=VendorUnavailableError("x")):
+        result = pykrx.get_investor_net_purchases("005930", "2026-11-04")
+    assert "KRX: KeyError: '거래대금'. 형식 진단;" in result
+    assert "No market data" not in result
