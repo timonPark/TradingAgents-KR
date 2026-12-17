@@ -1,7 +1,7 @@
 # [#254] 에이전트·노드 표를 레지스트리 하나로
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/254
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/258
 - 브랜치: refactor/254-agent-registry
 - 작업 기간: 2026-12-16
 
