@@ -131,6 +131,32 @@ def _normalize_ohlcv_frame(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def krx_query(fetch, *args, subject: str, as_of: str | None = None) -> pd.DataFrame:
+    """KRX 로그인 세션 안에서 pykrx 조회 하나를 부른다 (#263).
+
+    - 자격증명이 없거나 로그인이 실패하면 ``krx_session`` 의 ``VendorError`` 가 그대로 올라간다.
+    - 조회가 실패하면 원인 진단 문구를 담은 ``NoMarketDataError(subject)``.
+    - ``as_of`` (``YYYY-MM-DD``) 를 주면 날짜 인덱스 OHLCV 로 보고 정규화한 뒤 분석일 이후
+      행을 버리고, 남은 행이 없으면 ``NoMarketDataError``. 날짜 열이 없는 표(투자자별
+      수급 등)는 ``as_of`` 없이 부르고, 빈 표도 그대로 돌려받는다.
+    """
+    from tradingagents.dataflows.vendors import krx_session
+
+    with krx_session.authenticated_pykrx():
+        try:
+            raw = fetch(*args)
+        except Exception as exc:  # noqa: BLE001 — vendor 에러를 typed 로 전환
+            raise NoMarketDataError(subject, subject, _diagnose_investor_failure(exc)) from exc
+    if as_of is None:
+        return raw
+    frame = _normalize_ohlcv_frame(raw)
+    # look-ahead 방지: 요청 범위 끝이 분석일이어도 다시 거른다.
+    frame = frame[frame["Date"] <= pd.to_datetime(as_of)].reset_index(drop=True)
+    if frame.empty:
+        raise NoMarketDataError(subject, subject, f"no KRX rows on or before {as_of}")
+    return frame
+
+
 def load_ohlcv(ticker: str, as_of_date: str, fill_gaps: bool = True) -> pd.DataFrame:
     """``as_of_date`` 까지의 OHLCV 를 pykrx 에서 가져와 Yahoo shape 로 반환.
 
@@ -180,21 +206,9 @@ def load_index_ohlcv(index_code: str, as_of_date: str, calendar_days: int = 400)
 
     from pykrx import stock
 
-    from tradingagents.dataflows.vendors import krx_session
-
     start_str = (as_of_dt - timedelta(days=calendar_days)).strftime("%Y%m%d")
-    with krx_session.authenticated_pykrx():
-        try:
-            raw = stock.get_index_ohlcv_by_date(start_str, as_of_dt.strftime("%Y%m%d"), index_code)
-        except Exception as exc:  # noqa: BLE001 — vendor 에러를 typed 로 전환
-            raise NoMarketDataError(index_code, index_code, _diagnose_investor_failure(exc)) from exc
-
-    frame = _normalize_ohlcv_frame(raw)
-    # look-ahead 방지: 요청 범위 끝이 분석일이어도 다시 거른다.
-    frame = frame[frame["Date"] <= pd.to_datetime(as_of_date)].reset_index(drop=True)
-    if frame.empty:
-        raise NoMarketDataError(index_code, index_code, f"no index OHLCV on or before {as_of_date}")
-    return frame
+    return krx_query(stock.get_index_ohlcv_by_date, start_str, as_of_dt.strftime("%Y%m%d"), index_code,
+                     subject=index_code, as_of=as_of_date)
 
 
 def get_closes(ticker: str, start_date: str, end_date: str) -> pd.Series:
@@ -351,10 +365,7 @@ def _fetch_krx_investor_table(ticker: str, start_str: str, end_str: str):
     """KRX 로그인 세션으로 투자자별 거래대금(원) 기간합계 DataFrame 을 가져온다."""
     from pykrx import stock
 
-    from tradingagents.dataflows.vendors import krx_session
-
-    with krx_session.authenticated_pykrx():
-        return stock.get_market_trading_value_by_investor(start_str, end_str, ticker)
+    return krx_query(stock.get_market_trading_value_by_investor, start_str, end_str, ticker, subject=ticker)
 
 
 def get_investor_net_purchases(ticker: str, trade_date: str, look_back_days: int = 5) -> str:
@@ -386,8 +397,11 @@ def get_investor_net_purchases(ticker: str, trade_date: str, look_back_days: int
     krx_error: str
     try:
         df = _fetch_krx_investor_table(ticker, start_str, end_str)
-    except Exception as exc:  # noqa: BLE001 — 로그인·네트워크·파서 실패 모두 폴백 대상
-        krx_error = _diagnose_investor_failure(exc)
+    except NoMarketDataError as exc:  # 조회 실패 — 원인 진단은 krx_query 가 담았다
+        krx_error = exc.detail
+        logger.warning("KRX 수급 조회 실패 (%s): %s", ticker, krx_error)
+    except Exception as exc:  # noqa: BLE001 — 자격증명 없음·로그인 거부도 폴백 대상
+        krx_error = f"{type(exc).__name__}: {exc}"
         logger.warning("KRX 수급 조회 실패 (%s): %s", ticker, krx_error)
     else:
         if df is None or (hasattr(df, "empty") and df.empty):

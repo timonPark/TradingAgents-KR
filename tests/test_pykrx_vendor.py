@@ -275,3 +275,62 @@ def test_live_indicator_window_renders_rsi_values():
     assert "rsi" in out.lower()
     # 영업일/주말 라인 둘 다 가능
     assert "2026-11-03" in out or "2026-11-02" in out
+
+
+# --- KRX 로그인 조회 함수 (#263) ----------------------------------------------------
+
+def _index_frame(days: int) -> pd.DataFrame:
+    raw = pd.DataFrame({"시가": 1.0, "고가": 1.0, "저가": 1.0, "종가": range(days), "거래량": 1},
+                       index=pd.bdate_range("2025-01-02", periods=days))
+    raw.index.name = "날짜"
+    return raw
+
+
+@pytest.mark.unit
+def test_krx_query_with_as_of_drops_rows_after_the_analysis_date():
+    from contextlib import nullcontext
+
+    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext):
+        frame = pykrx.krx_query(lambda *a: _index_frame(10), subject="1001", as_of="2025-01-08")
+    assert frame["Date"].max() == pd.Timestamp("2025-01-08")
+
+
+@pytest.mark.unit
+def test_krx_query_with_as_of_and_nothing_left_is_no_market_data():
+    from contextlib import nullcontext
+
+    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext), \
+            pytest.raises(NoMarketDataError):
+        pykrx.krx_query(lambda *a: _index_frame(3), subject="1001", as_of="2024-12-31")
+
+
+@pytest.mark.unit
+def test_krx_query_failure_carries_the_diagnosis():
+    from contextlib import nullcontext
+
+    def fetch(*args):
+        raise KeyError("거래대금")
+
+    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext), \
+            pytest.raises(NoMarketDataError) as caught:
+        pykrx.krx_query(fetch, "20261029", subject="005930")
+    assert caught.value.symbol == "005930"
+    assert "KeyError" in caught.value.detail and "형식이 아닙니다" in caught.value.detail
+
+
+@pytest.mark.unit
+def test_krx_query_without_as_of_returns_an_empty_table_as_is():
+    from contextlib import nullcontext
+
+    empty = pd.DataFrame()
+    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext):
+        assert pykrx.krx_query(lambda *a: empty, "a", "b", subject="005930") is empty
+
+
+@pytest.mark.unit
+def test_krx_query_lets_a_login_failure_through():
+    from tradingagents.dataflows.vendors.krx_session import KrxLoginError
+
+    with patch("tradingagents.dataflows.vendors.krx_session.get_session",
+               side_effect=KrxLoginError("거부", code="CD007")), pytest.raises(KrxLoginError):
+        pykrx.krx_query(lambda *a: pd.DataFrame(), subject="005930")
