@@ -1,7 +1,7 @@
 # [#262] 저장된 리포트 트리 읽기를 report_tree 한 곳으로
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/262
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/269
 - 브랜치: refactor/262-report-tree-reading
 - 작업 기간: 2026-12-17
 
