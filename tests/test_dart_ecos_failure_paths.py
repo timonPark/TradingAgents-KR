@@ -9,7 +9,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from tradingagents.agents.analysts.prefetch import PREFETCH_FAILED, safe_invoke
-from tradingagents.agents.tools import get_balance_sheet, get_macro_indicators, get_recent_disclosures
+from tradingagents.agents.tools import (
+    get_balance_sheet,
+    get_macro_indicators,
+    get_recent_disclosures,
+)
 from tradingagents.dataflows.vendors import dart
 
 _MACRO = {"indicator": "base_rate", "curr_date": "2026-11-04", "trade_date": "2026-11-04"}
