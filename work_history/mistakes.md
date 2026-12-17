@@ -57,3 +57,4 @@
 - 막는 규칙: 없음 (retrospective.md 는 기록에 쓰는 데까지만 정했다)
 
 - 7 막힘: docs/workflow/retrospective.md "회고" 의 보여 주기, CLAUDE.md §3 (#275)
+- 3 막힘: docs/workflow/real-check.md "화면 확인", CLAUDE.md §4.3 (#276)
