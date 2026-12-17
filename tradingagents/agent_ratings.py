@@ -21,22 +21,15 @@ from __future__ import annotations
 
 import re
 
+from tradingagents.agent_registry import report_file
 from tradingagents.agents.rating import RATING_KO, RATINGS_5_TIER
 
-# 에이전트 → 리포트 트리 안의 섹션 파일. ``reporting._SECTIONS`` 의 파일과 같아야 한다
-# (tests/test_agent_ratings.py 가 확인한다).
-AGENT_REPORT_FILES: dict[str, str] = {
-    "market": "1_analysts/market.md",
-    "news": "1_analysts/news.md",
-    "fundamentals": "1_analysts/fundamentals.md",
-    "bull": "2_research/bull.md",
-    "bear": "2_research/bear.md",
-    "research_manager": "2_research/manager.md",
-    "aggressive": "4_risk/aggressive.md",
-    "conservative": "4_risk/conservative.md",
-    "neutral": "4_risk/neutral.md",
-    "portfolio_manager": "5_portfolio/decision.md",
-}
+# 등급 줄을 쓰는 에이전트 → 리포트 트리 안의 섹션 파일 (파일 경로는 레지스트리, #254).
+_RATED_AGENTS = (
+    "market", "news", "fundamentals", "bull", "bear", "research_manager",
+    "aggressive", "conservative", "neutral", "portfolio_manager",
+)
+AGENT_REPORT_FILES: dict[str, str] = {key: report_file(key) for key in _RATED_AGENTS}
 
 _DEFAULT_LABELS = ("등급", "Rating")
 _AGENT_LABELS: dict[str, tuple[str, ...]] = {"research_manager": ("등급", "추천", "Rating")}

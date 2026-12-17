@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass
 from html import escape
 
+from tradingagents.agent_registry import AGENTS
 from tradingagents.agents.analysts.prefetch import PREFETCH_FAILED
 
 # 차트 공통 크기 (viewBox). 페이지에서 폭에 맞춰 늘어난다.
@@ -612,15 +613,15 @@ def build_verdict_flow(final_state: dict) -> list[VerdictNode]:
     nodes: list[VerdictNode] = []
     if final_state.get("sentiment_report"):
         band = _sentiment_band(final_state["sentiment_report"])
-        nodes.append(VerdictNode("감성 분석가", SENTIMENT_BAND_KO.get(band, "판독 불가"),
+        nodes.append(VerdictNode(AGENTS["sentiment"].name, SENTIMENT_BAND_KO.get(band, "판독 불가"),
                                  _BAND_DIRECTION.get(band, "none")) if band
-                     else VerdictNode("감성 분석가", "판독 불가", "none"))
+                     else VerdictNode(AGENTS["sentiment"].name, "판독 불가", "none"))
     if final_state.get("investment_plan"):
-        nodes.append(node_from_rating("리서치 매니저", _recommendation(final_state["investment_plan"])))
+        nodes.append(node_from_rating(AGENTS["research_manager"].name, _recommendation(final_state["investment_plan"])))
     if final_state.get("trader_investment_plan"):
-        nodes.append(node_from_rating("트레이더", extract_rating(final_state["trader_investment_plan"])))
+        nodes.append(node_from_rating(AGENTS["trader"].name, extract_rating(final_state["trader_investment_plan"])))
     if final_state.get("final_trade_decision"):
-        nodes.append(node_from_rating("포트폴리오 매니저", run_rating(final_state)))
+        nodes.append(node_from_rating(AGENTS["portfolio_manager"].name, run_rating(final_state)))
     return nodes if len(nodes) >= 2 else []
 
 

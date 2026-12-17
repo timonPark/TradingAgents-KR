@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from tradingagents.agent_ratings import AGENT_REPORT_FILES
+from tradingagents.agent_registry import AGENTS
 from tradingagents.agents.rating import (
     RATING_REVIEW,
     RATINGS_5_TIER,
@@ -41,7 +42,6 @@ from tradingagents.report_tree import (
     read_header,
     reports_root,
 )
-from tradingagents.reporting import _SECTIONS
 
 logger = logging.getLogger(__name__)
 
@@ -113,13 +113,7 @@ class BacktestResult:
 MIN_AGENT_SAMPLES = 10
 
 # 에이전트 → 리포트 섹션의 한국어 표시명. 리포트와 같은 이름으로 보여준다.
-_AGENT_NAMES = {
-    agent: name
-    for _, folder, agents in _SECTIONS
-    for name, filename, _ in agents
-    for agent, relative in AGENT_REPORT_FILES.items()
-    if relative == f"{folder}/{filename}"
-}
+_AGENT_NAMES = {agent: AGENTS[agent].name for agent in AGENT_REPORT_FILES}
 
 
 @dataclass

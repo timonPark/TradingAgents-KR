@@ -15,10 +15,12 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
+from tradingagents.agent_registry import AGENTS_BY_NODE
 from tradingagents.graph.analyst_execution import (
     ANALYST_NODE_SPECS,
     AnalystExecutionPlan,
 )
+from tradingagents.reporting import report_parts
 
 console = Console()
 
@@ -32,22 +34,14 @@ class MessageBuffer:
         "Portfolio Management": ["Portfolio Manager"],
     }
 
-    # Analyst name mapping
-    ANALYST_MAPPING = {
-        "market": "Market Analyst",
-        "social": "Sentiment Analyst",
-        "news": "News Analyst",
-        "fundamentals": "Fundamentals Analyst",
-    }
+    # Analyst name mapping (from ANALYST_NODE_SPECS, #254)
+    ANALYST_MAPPING = {key: spec.agent_node for key, spec in ANALYST_NODE_SPECS.items()}
 
     # Report section mapping: section -> (analyst_key for filtering, finalizing_agent)
     # analyst_key: which analyst selection controls this section (None = always included)
     # finalizing_agent: which agent must be "completed" for this report to count as done
     REPORT_SECTIONS = {
-        "market_report": ("market", "Market Analyst"),
-        "sentiment_report": ("social", "Sentiment Analyst"),
-        "news_report": ("news", "News Analyst"),
-        "fundamentals_report": ("fundamentals", "Fundamentals Analyst"),
+        **{spec.report_key: (key, spec.agent_node) for key, spec in ANALYST_NODE_SPECS.items()},
         "investment_plan": (None, "Research Manager"),
         "trader_investment_plan": (None, "Trader"),
         "final_trade_decision": (None, "Portfolio Manager"),
@@ -182,20 +176,7 @@ def format_tokens(n):
 
 # Task 9f (#85): 에이전트 내부 식별자 (dict key) 는 영어 유지, 사용자 노출 표시명만 한국어.
 # agent_status / all_teams 의 keys 는 LangGraph 노드 이름과 일치해야 하므로 영어.
-_AGENT_DISPLAY_NAMES = {
-    "Market Analyst": "시장 분석가",
-    "Sentiment Analyst": "감성 분석가",
-    "News Analyst": "뉴스 분석가",
-    "Fundamentals Analyst": "재무 분석가",
-    "Bull Researcher": "강세 리서처",
-    "Bear Researcher": "약세 리서처",
-    "Research Manager": "리서치 매니저",
-    "Trader": "트레이더",
-    "Aggressive Analyst": "공격적 분석가",
-    "Neutral Analyst": "중립적 분석가",
-    "Conservative Analyst": "보수적 분석가",
-    "Portfolio Manager": "포트폴리오 매니저",
-}
+_AGENT_DISPLAY_NAMES = {node: agent.name for node, agent in AGENTS_BY_NODE.items()}
 _TEAM_DISPLAY_NAMES = {
     "Analyst Team": "분석가 팀",
     "Research Team": "리서치 팀",
@@ -415,65 +396,22 @@ def update_display(layout, spinner_text=None, stats_handler=None, start_time=Non
     layout["footer"].update(Panel(stats_table, border_style="grey50"))
 
 
+# 종합 보고서 섹션 패널의 테두리 색 (섹션 폴더별).
+_SECTION_BORDERS = {
+    "1_analysts": "cyan", "2_research": "magenta", "3_trading": "yellow",
+    "4_risk": "red", "5_portfolio": "green",
+}
+
+
 def display_complete_report(final_state):
     """Display the complete analysis report sequentially (avoids truncation)."""
     console.print()
     console.print(Rule("종합 분석 보고서", style="bold green"))
 
-    # I. Analyst Team Reports
-    analysts = []
-    if final_state.get("market_report"):
-        analysts.append(("시장 분석가", final_state["market_report"]))
-    if final_state.get("sentiment_report"):
-        analysts.append(("감성 분석가", final_state["sentiment_report"]))
-    if final_state.get("news_report"):
-        analysts.append(("뉴스 분석가", final_state["news_report"]))
-    if final_state.get("fundamentals_report"):
-        analysts.append(("재무 분석가", final_state["fundamentals_report"]))
-    if analysts:
-        console.print(Panel("[bold]I. 분석가 팀 보고서[/bold]", border_style="cyan"))
-        for title, content in analysts:
+    for heading, folder, written in report_parts(final_state):
+        console.print(Panel(f"[bold]{heading}[/bold]", border_style=_SECTION_BORDERS.get(folder, "blue")))
+        for title, _filename, content in written:
             console.print(Panel(Markdown(content), title=title, border_style="blue", padding=(1, 2)))
-
-    # II. Research Team Reports
-    if final_state.get("investment_debate_state"):
-        debate = final_state["investment_debate_state"]
-        research = []
-        if debate.get("bull_history"):
-            research.append(("강세 리서처", debate["bull_history"]))
-        if debate.get("bear_history"):
-            research.append(("약세 리서처", debate["bear_history"]))
-        if final_state.get("investment_plan"):
-            research.append(("리서치 매니저", final_state["investment_plan"]))
-        if research:
-            console.print(Panel("[bold]II. 리서치 팀 결정[/bold]", border_style="magenta"))
-            for title, content in research:
-                console.print(Panel(Markdown(content), title=title, border_style="blue", padding=(1, 2)))
-
-    # III. Trading Team
-    if final_state.get("trader_investment_plan"):
-        console.print(Panel("[bold]III. 트레이딩 팀 계획[/bold]", border_style="yellow"))
-        console.print(Panel(Markdown(final_state["trader_investment_plan"]), title="트레이더", border_style="blue", padding=(1, 2)))
-
-    # IV. Risk Management Team
-    if final_state.get("risk_debate_state"):
-        risk = final_state["risk_debate_state"]
-        risk_reports = []
-        if risk.get("aggressive_history"):
-            risk_reports.append(("공격적 분석가", risk["aggressive_history"]))
-        if risk.get("conservative_history"):
-            risk_reports.append(("보수적 분석가", risk["conservative_history"]))
-        if risk.get("neutral_history"):
-            risk_reports.append(("중립적 분석가", risk["neutral_history"]))
-        if risk_reports:
-            console.print(Panel("[bold]IV. 리스크 관리 팀 결정[/bold]", border_style="red"))
-            for title, content in risk_reports:
-                console.print(Panel(Markdown(content), title=title, border_style="blue", padding=(1, 2)))
-
-    # V. Portfolio Manager Decision
-    if final_state.get("final_trade_decision"):
-        console.print(Panel("[bold]V. 포트폴리오 매니저 결정[/bold]", border_style="green"))
-        console.print(Panel(Markdown(final_state["final_trade_decision"]), title="포트폴리오 매니저", border_style="blue", padding=(1, 2)))
 
 
 def update_research_team_status(status):
@@ -484,21 +422,11 @@ def update_research_team_status(status):
 
 
 # Ordered list of analysts for status transitions
-ANALYST_ORDER = ["market", "social", "news", "fundamentals"]
+ANALYST_ORDER = list(ANALYST_NODE_SPECS)
 
-ANALYST_AGENT_NAMES = {
-    "market": "Market Analyst",
-    "social": "Sentiment Analyst",
-    "news": "News Analyst",
-    "fundamentals": "Fundamentals Analyst",
-}
+ANALYST_AGENT_NAMES = MessageBuffer.ANALYST_MAPPING
 
-ANALYST_REPORT_MAP = {
-    "market": "market_report",
-    "social": "sentiment_report",
-    "news": "news_report",
-    "fundamentals": "fundamentals_report",
-}
+ANALYST_REPORT_MAP = {key: spec.report_key for key, spec in ANALYST_NODE_SPECS.items()}
 
 
 def update_analyst_statuses(message_buffer, chunk, wall_time_tracker=None):

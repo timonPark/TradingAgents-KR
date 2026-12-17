@@ -1,6 +1,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from tradingagents.agent_registry import AGENTS
+
 
 @dataclass(frozen=True)
 class AnalystNodeSpec:
@@ -24,28 +26,28 @@ class AnalystExecutionPlan:
 ANALYST_NODE_SPECS: dict[str, AnalystNodeSpec] = {
     "market": AnalystNodeSpec(
         key="market",
-        agent_node="Market Analyst",
-        report_key="market_report",
+        agent_node=AGENTS["market"].node,
+        report_key=AGENTS["market"].report_path[0],
         data_key="market_data",
     ),
     "social": AnalystNodeSpec(
         # Saved configs select this analyst as "social". Pre-fetches its sources
         # (News + StockTwits + Reddit) before calling the model.
         key="social",
-        agent_node="Sentiment Analyst",
-        report_key="sentiment_report",
+        agent_node=AGENTS["sentiment"].node,
+        report_key=AGENTS["sentiment"].report_path[0],
     ),
     "news": AnalystNodeSpec(
         key="news",
-        agent_node="News Analyst",
-        report_key="news_report",
+        agent_node=AGENTS["news"].node,
+        report_key=AGENTS["news"].report_path[0],
         data_key="macro_data",
         extra_data_keys=("company_issues",),
     ),
     "fundamentals": AnalystNodeSpec(
         key="fundamentals",
-        agent_node="Fundamentals Analyst",
-        report_key="fundamentals_report",
+        agent_node=AGENTS["fundamentals"].node,
+        report_key=AGENTS["fundamentals"].report_path[0],
         data_key="fundamentals_data",
     ),
 }
