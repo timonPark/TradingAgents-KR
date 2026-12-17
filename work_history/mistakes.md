@@ -31,3 +31,19 @@
 - 했어야 할 일: 브랜치를 만든 직후 기록 파일을 만든다
 - 출처: 2026-12-17-255-analyst-output-keys.md, 2026-12-17-261-report-section-files.md 코드 리뷰 표
 - 막는 규칙: CLAUDE.md §3 "각 브랜치에서 작업 시작 시 … 파일을 생성" (규칙이 있어도 되풀이됨)
+
+## 5. 마지막 파일 변경 뒤 ruff 를 다시 돌리지 않고 커밋했다
+
+- 상황: #264, 실패 경로 테스트 파일을 새로 만든 뒤 (2026-12-17)
+- 한 일: 그 파일은 pytest 만 돌리고 커밋했다. import 줄이 길어 ruff I001 실패. 코드 리뷰가 잡았다
+- 했어야 할 일: 커밋 직전, 마지막 파일 변경 뒤에 `ruff check tradingagents cli tests` 를 돌린다
+- 출처: 2026-12-17-264-dart-ecos-errors.md 코드 리뷰 표
+- 막는 규칙: CLAUDE.md §4.3 "커밋 전: ruff check … 통과"
+
+## 6. 이슈 완료 조건을 코드 동작을 확인하지 않고 썼다
+
+- 상황: Task 21 등록, #264 완료 조건 (2026-12-17)
+- 한 일: "DART 가 실패하면 `[prefetch failed`" 라고 썼지만 라우터는 `VendorUnavailableError` 를 `DATA_UNAVAILABLE` 로 바꾼다. 구현 뒤에야 드러났다
+- 했어야 할 일: 완료 조건에 적는 출력 문구는 등록 전에 해당 코드 경로(여기선 `route_to_vendor`)를 읽어 확인한다
+- 출처: 2026-12-17-264-dart-ecos-errors.md 설계 결정 변경 사항
+- 막는 규칙: docs/workflow/registration.md 2단계 "조사 … 관련 코드를 읽는다"
