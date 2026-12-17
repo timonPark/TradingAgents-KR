@@ -24,7 +24,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 
-from tradingagents.dataflows.errors import VendorNotConfiguredError
+from tradingagents.dataflows.errors import VendorNotConfiguredError, VendorUnavailableError
 from tradingagents.dataflows.net import get_scrubbed
 
 logger = logging.getLogger(__name__)
@@ -208,30 +208,32 @@ def get_macro_data(
         look_back_days: 뒤로 몇 일. ``None`` 은 ``DEFAULT_LOOKBACK_DAYS``.
 
     Returns:
-        Markdown 리포트: 지표명, 사이클, 단위, 최신값, 변화량, 관측 표.
+        Markdown 리포트: 지표명, 사이클, 단위, 최신값, 변화량, 관측 표. 기간 안에 관측치가
+        없으면 그렇게 적은 문구 (정상 결과).
+
+    Raises:
+        EcosNotConfiguredError: ``ECOS_API_KEY`` 가 없음.
+        VendorUnavailableError: 호출·응답 형식·ECOS 에러 코드 실패 (#264).
+        ValueError: 날짜 형식이나 지표 alias 가 잘못됨.
     """
     if look_back_days is None:
         look_back_days = DEFAULT_LOOKBACK_DAYS
     try:
         end_dt = datetime.strptime(as_of_date, "%Y-%m-%d")
-    except (ValueError, TypeError):
-        return f"[ECOS 조회 실패: 잘못된 날짜 형식 {as_of_date!r}]"
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"잘못된 날짜 형식 {as_of_date!r}") from exc
     start_dt = end_dt - timedelta(days=look_back_days)
 
-    try:
-        stat_code, cycle, item_code = _resolve_series(indicator)
-    except ValueError as exc:
-        return f"[ECOS 조회 실패: {exc}]"
-
+    stat_code, cycle, item_code = _resolve_series(indicator)   # 모르는 지표면 ValueError
     start_period = _format_period(start_dt, cycle)
     end_period = _format_period(end_dt, cycle)
 
     try:
         rows = _fetch(stat_code, cycle, start_period, end_period, item_code)
-    except EcosNotConfiguredError as exc:
-        return f"[ECOS 조회 실패: {exc}]"
-    except Exception as exc:  # noqa: BLE001 — 분석가 중단 방지
-        return f"[ECOS 조회 실패: {exc}]"
+    except EcosNotConfiguredError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — HTTP·응답 형식·ECOS 에러 코드
+        raise VendorUnavailableError(f"ECOS 조회 실패: {exc}") from exc
 
     if not rows:
         return (

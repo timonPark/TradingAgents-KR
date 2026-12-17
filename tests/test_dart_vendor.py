@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from tradingagents.dataflows.errors import VendorNotConfiguredError, VendorUnavailableError
 from tradingagents.dataflows.vendors import dart
 
 _REAL_KEY = os.environ.get("DART_API_KEY", "").strip()   # import 시점 — 더미 키로 덮이기 전
@@ -46,9 +47,9 @@ def _finstate_df():
 def test_dart_init_requires_api_key(monkeypatch):
     monkeypatch.delenv("DART_API_KEY", raising=False)
     dart._reset_for_tests()
-    result = dart.get_fundamentals("005930", "2026-11-03")
-    assert "DART_API_KEY" in result
-    assert "DART 조회 실패" in result
+    # #264: 키 없음은 문구가 아니라 VendorNotConfiguredError (라우터가 실패 문구로 바꾼다)
+    with pytest.raises(VendorNotConfiguredError, match="DART_API_KEY"):
+        dart.get_fundamentals("005930", "2026-11-03")
 
 
 @pytest.mark.unit
@@ -378,8 +379,8 @@ def test_get_financial_accounts_failures_are_readable_text_not_json():
         assert dart.get_financial_accounts("034020", "2026-11-05") == "조회된 재무제표가 없습니다."
     dart._reset_for_tests()
     import os
-    with patch.dict(os.environ, {"DART_API_KEY": ""}):
-        assert dart.get_financial_accounts("034020", "2026-11-05").startswith("[DART 조회 실패")
+    with patch.dict(os.environ, {"DART_API_KEY": ""}), pytest.raises(VendorNotConfiguredError):
+        dart.get_financial_accounts("034020", "2026-11-05")
 
 
 # ---- 실호출(integration): 업종이 다른 회사 3곳에서 핵심 계정이 표준 계정 ID 로 식별되는지 ----
@@ -697,14 +698,16 @@ def test_business_overview_reports_an_empty_body_and_network_errors():
     fake = _overview_dart(_listing(("20260323", "사업보고서 (2025.12)", "1")))
     assert "본문이 비어 있습니다" in _run_overview(fake, html="<p>1. 사업의 개요</p>")
     with patch.object(dart, "_resolve_opendartreader_class", return_value=lambda _k: fake), \
-            patch("requests.get", side_effect=OSError("boom")):
-        assert dart.get_business_overview("196170", "2026-11-05").startswith("[사업의 개요 조회 실패")
+            patch("requests.get", side_effect=OSError("boom")), \
+            pytest.raises(VendorUnavailableError, match="사업의 개요 조회 실패"):
+        dart.get_business_overview("196170", "2026-11-05")
 
 
 @pytest.mark.unit
 def test_business_overview_without_api_key_is_a_readable_failure(monkeypatch):
     monkeypatch.delenv("DART_API_KEY", raising=False)
-    assert dart.get_business_overview("196170", "2026-11-05").startswith("[DART 조회 실패")
+    with pytest.raises(VendorNotConfiguredError, match="DART_API_KEY"):
+        dart.get_business_overview("196170", "2026-11-05")
 
 
 @pytest.mark.integration
@@ -763,11 +766,13 @@ def test_recent_disclosures_failures_are_readable(monkeypatch):
     dart._reset_for_tests()   # _dart() 는 싱글턴 — 위의 대역이 남아 있으면 안 된다
     broken = MagicMock()
     broken.list.side_effect = OSError("boom")
-    with patch.object(dart, "_resolve_opendartreader_class", return_value=lambda _k: broken):
-        assert dart.get_recent_disclosures("196170", "2026-11-05").startswith("[공시 목록 조회 실패")
+    with patch.object(dart, "_resolve_opendartreader_class", return_value=lambda _k: broken), \
+            pytest.raises(VendorUnavailableError, match="공시 목록 조회 실패"):
+        dart.get_recent_disclosures("196170", "2026-11-05")
     monkeypatch.delenv("DART_API_KEY", raising=False)
     dart._reset_for_tests()
-    assert dart.get_recent_disclosures("196170", "2026-11-05").startswith("[DART 조회 실패")
+    with pytest.raises(VendorNotConfiguredError):
+        dart.get_recent_disclosures("196170", "2026-11-05")
 
 
 @pytest.mark.integration

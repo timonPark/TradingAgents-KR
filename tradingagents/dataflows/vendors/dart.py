@@ -12,9 +12,10 @@ Task 5a (#47): 상류의 SEC EDGAR / Alpha Vantage / Yahoo fundamentals vendor �
 - ``11011`` 사업보고서 (연간, 보통 다음 해 3월경 공시)
 
 ### 반환 형식
-LLM 이 바로 읽을 수 있도록 Markdown 또는 섹션별 포맷 문자열 반환. 에러나 데이터
-없음은 사람 읽기 쉬운 설명으로 (분석가 fail-safe 선조회가 섹션 전체를 잃어도
-run 자체는 완결되도록).
+LLM 이 바로 읽을 수 있도록 Markdown 또는 섹션별 포맷 문자열 반환. 데이터 없음("…없습니다")은
+정상 결과 문구. 수집 실패는 ``errors.py`` 의 예외로 올리고 라우터가 실패 문구로 바꾼다 (#264):
+키·라이브러리 없음 → ``VendorNotConfiguredError``, 호출·형식 실패 → ``VendorUnavailableError``.
+``get_fundamentals`` 처럼 여러 조회를 묶은 결과 안의 부분 실패 줄은 그대로 문구로 남긴다.
 
 환경변수 ``DART_API_KEY`` 가 없으면 호출 시점에 명확한 에러 메시지. 모듈 import
 자체는 성공해야 합니다 (CI/테스트가 키 없이도 돌 수 있도록).
@@ -28,6 +29,8 @@ import math
 import os
 from datetime import datetime, timedelta
 from typing import Any
+
+from tradingagents.dataflows.errors import VendorNotConfiguredError, VendorUnavailableError
 
 _DART_INSTANCE: Any = None
 _DART_INIT_ERROR: Exception | None = None
@@ -63,7 +66,7 @@ def _dart() -> Any:
 
     api_key = os.environ.get("DART_API_KEY", "").strip()
     if not api_key:
-        _DART_INIT_ERROR = RuntimeError(
+        _DART_INIT_ERROR = VendorNotConfiguredError(
             "DART_API_KEY 환경변수가 설정되지 않았습니다. "
             "https://opendart.fss.or.kr/ 에서 인증키를 발급받아 .env 에 추가하세요."
         )
@@ -71,7 +74,7 @@ def _dart() -> Any:
     try:
         cls = _resolve_opendartreader_class()
     except ImportError as exc:
-        _DART_INIT_ERROR = RuntimeError(
+        _DART_INIT_ERROR = VendorNotConfiguredError(
             f"OpenDartReader 패키지가 설치되지 않았습니다: {exc}. "
             "`pip install OpenDartReader` 로 설치하세요."
         )
@@ -259,10 +262,7 @@ def get_fundamentals(ticker: str, curr_date: str, trade_date: str = "") -> str:
             보고서를 가져옴.
         trade_date: 호환성을 위한 unused 매개변수 (분석가가 InjectedState 로 넘김).
     """
-    try:
-        dart = _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    dart = _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
 
     sections: list[str] = []
     # 1. 기업 개황
@@ -322,10 +322,7 @@ def get_balance_sheet(
 ) -> str:
     """재무상태표 Markdown 표. ``freq`` 는 ``"quarterly"`` 또는 ``"annual"``."""
     curr_date = curr_date or datetime.utcnow().strftime("%Y-%m-%d")
-    try:
-        _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     year, code, df = _latest_finstate(ticker, curr_date, freq)
     if df is None:
         return "조회된 재무상태표가 없습니다."
@@ -341,10 +338,7 @@ def get_cashflow(
 ) -> str:
     """현금흐름표 Markdown 표."""
     curr_date = curr_date or datetime.utcnow().strftime("%Y-%m-%d")
-    try:
-        _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     year, code, df = _latest_finstate(ticker, curr_date, freq)
     if df is None:
         return "조회된 현금흐름표가 없습니다."
@@ -360,10 +354,7 @@ def get_income_statement(
 ) -> str:
     """손익계산서 Markdown 표."""
     curr_date = curr_date or datetime.utcnow().strftime("%Y-%m-%d")
-    try:
-        _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     year, code, df = _latest_finstate(ticker, curr_date, freq)
     if df is None:
         return "조회된 손익계산서가 없습니다."
@@ -378,14 +369,11 @@ def get_income_statement(
 
 def get_insider_transactions(ticker: str, trade_date: str = "") -> str:
     """주요주주/임원 지분변동 요약 (DART `major_shareholders_exec`)."""
-    try:
-        dart = _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    dart = _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     try:
         df = dart.major_shareholders_exec(_dart_company(ticker))
     except Exception as exc:  # noqa: BLE001
-        return f"[지분변동 조회 실패: {exc}]"
+        raise VendorUnavailableError(f"지분변동 조회 실패: {exc}") from exc
     if df is None or (hasattr(df, "empty") and df.empty):
         return "최근 지분변동 내역이 없습니다."
     try:
@@ -393,7 +381,7 @@ def get_insider_transactions(ticker: str, trade_date: str = "") -> str:
         pretty = df[keep].head(30) if keep else df.head(30)
         return pretty.to_markdown(index=False)
     except Exception as exc:  # noqa: BLE001
-        return f"[지분변동 포맷 실패: {exc}]"
+        raise VendorUnavailableError(f"지분변동 포맷 실패: {exc}") from exc
 
 
 def get_company_profile(ticker: str) -> dict:
@@ -429,16 +417,13 @@ def get_convertible_bonds(ticker: str, trade_date: str = "") -> str:
     DART ``list`` API 로 최근 6개월 공시를 가져와 "전환사채" 가 제목에 포함된
     것만 필터. CB 는 신주 발행 가능성이라 희석 리스크 평가에 중요.
     """
-    try:
-        dart = _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    dart = _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     try:
         today = datetime.utcnow().date()
         start = today.replace(year=today.year - 1)
         df = dart.list(_dart_company(ticker), start=start.strftime("%Y-%m-%d"), end=today.strftime("%Y-%m-%d"))
     except Exception as exc:  # noqa: BLE001
-        return f"[공시 목록 조회 실패: {exc}]"
+        raise VendorUnavailableError(f"공시 목록 조회 실패: {exc}") from exc
     if df is None or (hasattr(df, "empty") and df.empty):
         return "최근 1년간 공시가 없습니다."
     try:
@@ -456,7 +441,7 @@ def get_convertible_bonds(ticker: str, trade_date: str = "") -> str:
         })
         return pretty.to_markdown(index=False)
     except Exception as exc:  # noqa: BLE001
-        return f"[CB 공시 포맷 실패: {exc}]"
+        raise VendorUnavailableError(f"CB 공시 포맷 실패: {exc}") from exc
 
 
 _DISCLOSURE_WINDOW_DAYS = 30
@@ -467,12 +452,9 @@ def get_recent_disclosures(ticker: str, trade_date: str = "") -> str:
     """분석 기준일 이전 최근 30일 공시 목록(JSON) (#166).
 
     ``{"items": [{"date", "title", "filer", "url"}, ...]}`` (최신순, 최대 20건). 회사 핵심 이슈의
-    근거 자료이자 뉴스 분석가의 사전조회 데이터. 실패·공시 없음은 사람이 읽는 문구.
+    근거 자료이자 뉴스 분석가의 사전조회 데이터. 공시 없음은 사람이 읽는 문구, 실패는 ``VendorError``.
     """
-    try:
-        dart = _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    dart = _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     try:
         end = datetime.strptime(trade_date, "%Y-%m-%d").date()
     except ValueError:
@@ -481,7 +463,7 @@ def get_recent_disclosures(ticker: str, trade_date: str = "") -> str:
     try:
         df = dart.list(_dart_company(ticker), start=start.strftime("%Y-%m-%d"), end=end.strftime("%Y-%m-%d"))
     except Exception as exc:  # noqa: BLE001
-        return f"[공시 목록 조회 실패: {exc}]"
+        raise VendorUnavailableError(f"공시 목록 조회 실패: {exc}") from exc
     if df is None or getattr(df, "empty", True) or "report_nm" not in df.columns:
         return f"최근 {_DISCLOSURE_WINDOW_DAYS}일간 공시가 없습니다."
     rows = df.sort_values("rcept_dt", ascending=False).head(_DISCLOSURE_MAX_ITEMS)
@@ -598,12 +580,9 @@ def get_financial_accounts(ticker: str, curr_date: str, trade_date: str = "") ->
     """보고서 차트용 핵심 계정(JSON). 표준 계정 ID 로 식별한 값만 담는다 (#149).
 
     성공하면 ``{"year", "report", "period", "basis", "unit", "accounts": {key: {name, value}}}``
-    JSON 문자열. 실패·데이터 없음은 다른 DART 함수처럼 사람이 읽는 문구를 돌려준다.
+    JSON 문자열. 데이터 없음은 사람이 읽는 문구, 실패는 ``VendorError``.
     """
-    try:
-        _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     year, code, df = _latest_finstate(ticker, curr_date, "quarterly")
     if df is None:
         return "조회된 재무제표가 없습니다."
@@ -689,16 +668,13 @@ def get_business_overview(ticker: str, curr_date: str, trade_date: str = "") -> 
     """회사 개요(JSON): 기업 개황 + 사업보고서 "사업의 개요" 원문 발췌와 출처 (#163).
 
     성공하면 ``{"company_name", "market", "ceo", "established", "homepage", "report",
-    "rcept_no", "source_url", "overview"}`` JSON 문자열. 실패·공시 없음은 사람이 읽는 문구.
+    "rcept_no", "source_url", "overview"}`` JSON 문자열. 공시 없음은 사람이 읽는 문구, 실패는 ``VendorError``.
     """
     import re
 
     import requests
 
-    try:
-        _dart()
-    except Exception as exc:  # noqa: BLE001
-        return f"[DART 조회 실패: {exc}]"
+    _dart()  # 키·라이브러리가 없으면 VendorNotConfiguredError
     try:
         company = _dart().company(_dart_company(ticker)) or {}
     except Exception:  # noqa: BLE001 — 개황이 없어도 사업 개요는 시도한다
@@ -706,7 +682,7 @@ def get_business_overview(ticker: str, curr_date: str, trade_date: str = "") -> 
     try:
         found = _latest_business_report(ticker, curr_date)
     except Exception as exc:  # noqa: BLE001
-        return f"[DART 공시 목록 조회 실패: {exc}]"
+        raise VendorUnavailableError(f"DART 공시 목록 조회 실패: {exc}") from exc
     if found is None:
         return "조회된 정기보고서가 없습니다."
     _row, rcept_no, report_name = found
@@ -721,7 +697,7 @@ def get_business_overview(ticker: str, curr_date: str, trade_date: str = "") -> 
         response.encoding = "utf-8"
         text = _plain_text(response.text)
     except Exception as exc:  # noqa: BLE001
-        return f"[사업의 개요 조회 실패: {type(exc).__name__}: {exc}]"
+        raise VendorUnavailableError(f"사업의 개요 조회 실패: {type(exc).__name__}: {exc}") from exc
     # 항목 제목("II. 사업의 내용", "1. 사업의 개요")은 본문이 아니다.
     lines = text.split("\n")
     while lines and len(lines[0]) < 20 and "사업의" in lines[0]:
