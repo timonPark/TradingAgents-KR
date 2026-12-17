@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
+from tradingagents.agent_registry import TEAMS
 from tradingagents.report_tree import (
     REPORT_ID_PATTERN as _REPORT_ID_PATTERN,
     rating_from_header_line,  # noqa: F401 — api/routes/reports.py 가 여기서 가져간다
@@ -23,7 +24,8 @@ from tradingagents.report_tree import (
 logger = logging.getLogger(__name__)
 
 # 리포트 파일명은 섹션(폴더) 또는 complete_report 중 하나만. 임의 파일 접근 차단.
-_ALLOWED_FOLDERS = frozenset({"analysts", "research", "trading", "risk", "portfolio"})
+# 섹션 폴더는 리포트를 쓰는 쪽과 같은 에이전트 레지스트리에서 가져온다 (#261).
+_SECTION_FOLDERS = tuple(team.folder for team in TEAMS)
 _SECTION_FILE_PATTERN = re.compile(r"^[a-z_]+\.md$")
 
 
@@ -135,7 +137,7 @@ def get_report(results_dir: str | Path, report_id: str) -> list[ReportFile]:
     if complete.is_file():
         files.append(ReportFile(path="complete_report.md", content=complete.read_text(encoding="utf-8")))
 
-    for folder in sorted(_ALLOWED_FOLDERS):
+    for folder in _SECTION_FOLDERS:
         folder_dir = report_dir / folder
         if not folder_dir.is_dir():
             continue
