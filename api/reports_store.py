@@ -45,7 +45,7 @@ class ReportSummary:
 class ReportFile:
     """리포트 트리 내 단일 파일."""
 
-    path: str  # "complete_report.md" or "analysts/market.md"
+    path: str  # "complete_report.md" or "1_analysts/market.md"
     content: str
 
 

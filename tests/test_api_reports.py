@@ -157,11 +157,16 @@ def test_get_single_returns_the_section_files_save_writes(results_root: Path) ->
     }
 
 
-def test_get_single_skips_old_unnumbered_folders(results_root: Path) -> None:
-    """레지스트리에 없는 폴더(예전 이름 ``analysts`` 등)는 돌려주지 않는다."""
-    _seed(results_root, "005930_20261104_083000", "Buy", extras={"analysts/market.md": "옛 폴더"})
+def test_get_single_skips_old_unnumbered_folders_and_odd_file_names(results_root: Path) -> None:
+    """레지스트리에 없는 폴더(예전 이름 ``analysts`` 등)와 패턴에 맞지 않는 파일명은 돌려주지 않는다."""
+    _seed(results_root, "005930_20261104_083000", "Buy", extras={
+        "analysts/market.md": "옛 폴더",
+        "1_analysts/Bad.txt": "패턴 밖",
+    })
     files = TestClient(create_app()).get("/api/reports/005930_20261104_083000").json()["files"]
-    assert "analysts/market.md" not in {f["path"] for f in files}
+    paths = {f["path"] for f in files}
+    assert "analysts/market.md" not in paths
+    assert "1_analysts/Bad.txt" not in paths
 
 
 # ---------------------------------------------------------------------------
