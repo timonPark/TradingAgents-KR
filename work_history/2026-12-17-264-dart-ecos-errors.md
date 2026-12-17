@@ -1,7 +1,7 @@
 # [#264] DART·ECOS 가 수집 실패를 예외로 올리기
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/264
-- PR: 
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/271
 - 브랜치: refactor/264-dart-ecos-errors
 - 작업 기간: 2026-12-17
 
