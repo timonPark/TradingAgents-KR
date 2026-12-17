@@ -36,12 +36,7 @@ from tradingagents.dataflows.krx_calendar import is_trading_day
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.graph.trading_graph import TradingAgentsGraph
 from tradingagents.memory import TradingMemoryLog
-from tradingagents.report_tree import (
-    REPORT_ID_PATTERN,
-    read_agent_ratings,
-    read_header,
-    reports_root,
-)
+from tradingagents.report_tree import iter_reports, read_agent_ratings, read_header
 
 logger = logging.getLogger(__name__)
 
@@ -325,16 +320,11 @@ def pair_agent_ratings(entries: list[dict], results_dir: str | Path) -> AgentRat
     Pending entries have no outcome yet and are neither paired nor counted.
     """
     newest: dict[tuple[str, str], Path] = {}
-    root = reports_root(results_dir)
-    if root.is_dir():
-        # Names are ``ticker_YYYYMMDD_HHMMSS``: sorted, a later run overwrites an earlier one.
-        for report_dir in sorted(root.iterdir()):
-            match = REPORT_ID_PATTERN.match(report_dir.name)
-            if not match or not report_dir.is_dir():
-                continue
-            trade_date = read_header(report_dir / "complete_report.md")[1]
-            if trade_date:
-                newest[(match.group(1), trade_date)] = report_dir
+    # Names are ``ticker_YYYYMMDD_HHMMSS`` and come sorted: a later run overwrites an earlier one.
+    for report in iter_reports(results_dir):
+        trade_date = read_header(report.path / "complete_report.md")[1]
+        if trade_date:
+            newest[(report.ticker, trade_date)] = report.path
 
     paired, unmatched = [], 0
     for entry in entries:
