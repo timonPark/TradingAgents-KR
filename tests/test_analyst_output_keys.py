@@ -48,7 +48,8 @@ def test_spec_output_keys_are_agent_state_fields(key):
 @pytest.mark.parametrize("key", list(ANALYST_NODE_SPECS))
 def test_analyst_returns_exactly_its_spec_output_keys(key):
     returned = set(_run_analyst(key)) - {"messages"}
-    assert returned == set(ANALYST_NODE_SPECS[key].output_keys), key
+    declared = set(ANALYST_NODE_SPECS[key].output_keys)
+    assert returned == declared, f"{key}: spec 에 없는 반환 키 {returned - declared}, 반환하지 않는 spec 키 {declared - returned}"
 
 
 @pytest.mark.unit
