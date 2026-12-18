@@ -1,7 +1,7 @@
 # [#230] 리포트 날짜·요일·휴장일 정합성 검사
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/230
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/283
 - 브랜치: feat/230-report-date-check
 - 작업 기간: 2026-12-18
 
