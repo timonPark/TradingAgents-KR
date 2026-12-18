@@ -1,6 +1,7 @@
 """Running one analysis from the CLI: build the graph, stream it into the live view, save the report."""
 
 import os
+import re
 import sys
 import time
 import webbrowser
@@ -378,8 +379,26 @@ def _drop_pending_input() -> None:
         termios.tcflush(fd, termios.TCIFLUSH)
 
 
+# Escape sequences and control characters a terminal can slip into a typed line
+# (cursor reports, focus events, arrow keys); they are not part of the answer.
+_TERMINAL_NOISE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]|[\x00-\x1f\x7f]")
+
+
 def _yes(question: str) -> bool:
-    return typer.prompt(question, default="Y").strip().upper() in ("Y", "YES", "")
+    """Ask a Y/N question; Enter means yes. An answer that is neither is asked again.
+
+    A terminal can put bytes into the line while the question waits, so a typed
+    ``Y`` arrived as ``\\x1b[12;1RY`` and counted as no (#267). Those are dropped,
+    and anything still unreadable is shown and asked again rather than taken as no.
+    """
+    while True:
+        raw = typer.prompt(question, default="Y")
+        answer = _TERMINAL_NOISE.sub("", raw).strip().upper()
+        if answer in ("Y", "YES", ""):
+            return True
+        if answer in ("N", "NO"):
+            return False
+        console.print(f"[yellow]Y 또는 N 으로 답해 주세요 (받은 입력: {raw!r})[/yellow]")
 
 
 def _graphical_browser():
@@ -421,7 +440,7 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
     """
     asked = save is None
     if asked:
-        save = typer.prompt("보고서를 저장할까요?", default="Y").strip().upper() in ("Y", "YES", "")
+        save = _yes("보고서를 저장할까요?")
     if save:
         # Under results_dir, not the working directory: in Docker the working
         # directory is inside the container and the report goes with it, while
@@ -448,6 +467,6 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
                 _open_page(page)
 
     if show is None:
-        show = typer.prompt("\n전체 보고서를 화면에 표시할까요?", default="Y").strip().upper() in ("Y", "YES", "")
+        show = _yes("\n전체 보고서를 화면에 표시할까요?")
     if show:
         display_complete_report(final_state)
