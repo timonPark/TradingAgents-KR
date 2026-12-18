@@ -80,7 +80,9 @@ def _render_report_content(value, node: str) -> str:
 
 
 # Task 14e (#110) / #126: 진행 상황 콜백의 이벤트 dict 타입. 가능한 ``type`` 값:
-#   - ``"run_start"``   : run 시작. ``ticker``, ``trade_date``.
+#   - ``"run_start"``   : run 시작. ``ticker``, ``trade_date``. 체크포인트를 쓰면
+#                          ``resumed`` (이어서 실행하는지, #267).
+#   - ``"report_saved"``: ``run(save=True)`` 이 리포트를 저장함. ``report_id`` (#266).
 #   - ``"node_start"``   : 노드 (subgraph 내부 agent 포함) 실행 시작. ``node``,
 #                          ``label``, ``started_at``.
 #   - ``"node_complete"``: 노드/분석가 완료. ``node``, ``label``,
@@ -252,13 +254,17 @@ class TradingAgentsGraph:
             )
 
     def run(self, company_name, trade_date, *, save: bool = True, html: bool = True,
-            asset_type: str = "stock", portfolio=None) -> RunResult:
+            asset_type: str = "stock", portfolio=None, on_step=None) -> RunResult:
         """분석 한 번의 입구 (#266): 실행 → 기록 → (``save`` 면) 리포트 저장.
 
         ``propagate`` 와 같은 순서로 돌고, ``save`` 면 리포트 트리까지 쓴 뒤
         ``report_saved`` → ``done`` 진행 이벤트를 낸다. 저장이 실패하면 예외가 올라가고
         ``done`` 은 나오지 않는다. 저장 규칙이 따로 있는 호출처는 ``save=False`` 로
-        실행하고 ``save_reports`` 를 직접 부를 수 있다 (지금 백테스트는 ``propagate``, CLI 는 #267).
+        실행하고 ``save_reports`` 를 직접 부를 수 있다 (CLI 는 저장 질문 뒤에, 백테스트는 ``propagate``).
+
+        ``on_step(messages, state)`` 를 주면 ``stream_run`` 의 한 걸음마다 부른다 (CLI 라이브 화면,
+        #267). 이때 최종 상태는 걸음들의 상태를 합친 것이다. 체크포인트를 쓰면 ``run_start``
+        이벤트에 ``resumed`` (이어서 실행하는지)가 붙는다.
         """
         trade_date = _validate_trade_date(trade_date)
         with run_config(self.config), \
@@ -268,6 +274,7 @@ class TradingAgentsGraph:
                 company_name, trade_date, asset_type=asset_type,
                 checkpoint_thread_id=thread_id_value, portfolio=portfolio,
                 stream=self.debug or self.progress_callback is not None, finish=False,
+                on_step=on_step, tool_callbacks=self.callbacks or None,
             )
         report_path = None
         if save:
@@ -465,7 +472,8 @@ class TradingAgentsGraph:
 
     def _run_graph(self, company_name, trade_date, asset_type: str = "stock",
                    checkpoint_thread_id: str | None = None, portfolio=None,
-                   stream: bool | None = None, finish: bool = True):
+                   stream: bool | None = None, finish: bool = True,
+                   on_step=None, tool_callbacks: list | None = None):
         """Execute the graph and write the resulting state to disk and memory log.
 
         ``stream`` (default: ``debug``) streams node events; ``finish`` emits ``done`` here
@@ -474,7 +482,9 @@ class TradingAgentsGraph:
         if stream is None:
             stream = self.debug
         init_agent_state = self.create_run_state(company_name, trade_date, asset_type, portfolio)
-        args = self.propagator.get_graph_args()
+        # 도구 실행 통계 등 그래프 실행 콜백 (CLI, #267). 없으면 지금과 같은 인자.
+        args = (self.propagator.get_graph_args(callbacks=tool_callbacks) if tool_callbacks
+                else self.propagator.get_graph_args())
 
         # Inject the checkpoint thread_id (from checkpoint_scope) so the same
         # ticker+date+graph-shape resumes; a different one starts fresh (#1089).
@@ -483,11 +493,21 @@ class TradingAgentsGraph:
 
         # None resumes an existing checkpoint; init_agent_state starts fresh (#1249).
         graph_input = self.checkpoint_input(init_agent_state)
-        self._emit_progress({"type": "run_start", "ticker": company_name, "trade_date": str(trade_date)})
+        start = {"type": "run_start", "ticker": company_name, "trade_date": str(trade_date)}
+        if checkpoint_thread_id is not None:   # 체크포인트를 쓸 때만: 이어서 실행하는지 (#267)
+            start["resumed"] = self._resuming
+        self._emit_progress(start)
         # Stream task completions in execution order. State updates only build
         # final_state; they must not synthesize additional completion events.
+        if on_step is not None:
+            # CLI 라이브 화면 (#267): stream_run 의 걸음마다 넘기고, 상태 걸음을 합쳐 최종 상태로.
+            final_state = {}
+            for messages, chunk in self.stream_run(graph_input, **args):
+                on_step(messages, chunk)
+                if chunk is not None:
+                    final_state.update(chunk)
         # ``run`` streams for a progress callback without debug's console output (#266).
-        if stream:
+        elif stream:
             # A state repeats the messages before it, so each prints once (#1027).
             final_state, printed = {}, set()
             for event in self._iter_graph_events(graph_input, **args):

@@ -1,6 +1,7 @@
 """Running one analysis from the CLI: build the graph, stream it into the live view, save the report."""
 
 import os
+import re
 import sys
 import time
 import webbrowser
@@ -43,13 +44,13 @@ def _run_directory(config: dict, ticker: str, trade_date: str) -> Path:
     return Path(config["results_dir"]) / safe_ticker_component(ticker) / trade_date
 
 
-def _announce_checkpoint_state(graph, ticker: str, trade_date: str) -> None:
+def _announce_checkpoint_state(resumed: bool, ticker: str, trade_date: str) -> None:
     """Say whether this run resumed a saved one, where the user can see it.
 
     The graph logs this, but nothing in the CLI configures logging and the live
     view owns the screen, so a resume was invisible.
     """
-    if getattr(graph, "_resuming", False):
+    if resumed:
         message_buffer.add_message(
             "System", f"저장된 run 을 이어서 실행합니다: {ticker} / {trade_date}"
         )
@@ -122,11 +123,16 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
     analyst_execution_plan = build_analyst_execution_plan(selected_analyst_keys)
     analyst_wall_time_tracker = AnalystWallTimeTracker(analyst_execution_plan)
 
+    def on_event(event):
+        # 체크포인트를 쓸 때 run_start 가 이어서 실행하는지 알려 준다 (#267).
+        if event.get("type") == "run_start" and "resumed" in event:
+            _announce_checkpoint_state(event["resumed"], selections["ticker"], selections["analysis_date"])
+
     graph = TradingAgentsGraph(
         selected_analyst_keys,
         config=config,
-        debug=True,
         callbacks=[stats_handler],
+        progress_callback=on_event,
     )
 
     message_buffer.init_for_analysis(selected_analyst_keys)
@@ -215,150 +221,115 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
         )
         update_display(layout, spinner_text, stats_handler=stats_handler, start_time=start_time)
 
-        # The same initial state propagate() builds, with the resolved
-        # instrument identity; the graph's Memory Log step settles past
-        # decisions and loads their lessons alongside the analysts.
-        init_agent_state = graph.create_run_state(
-            selections["ticker"], selections["analysis_date"], selections["asset_type"], portfolio
-        )
-        # Pass callbacks to graph config for tool execution tracking
-        # (LLM tracking is handled separately via LLM constructor)
-        args = graph.propagator.get_graph_args(callbacks=[stats_handler])
+        def on_step(messages, chunk):
+            """One step of the run's stream (#267): messages, then the state the step filed."""
+            for message in messages:
+                msg_id = getattr(message, "id", None)
+                if msg_id is not None:
+                    if msg_id in message_buffer._processed_message_ids:
+                        continue
+                    message_buffer._processed_message_ids.add(msg_id)
 
-        # Recompile with a checkpointer and inject the thread_id so --checkpoint
-        # actually saves and resumes on the CLI path (#1249); a no-op when
-        # checkpointing is disabled. Torn down in the finally below.
-        checkpoint_tid = graph.begin_checkpoint(
-            selections["ticker"], selections["analysis_date"], selections["asset_type"], portfolio
-        )
-        if checkpoint_tid is not None:
-            args.setdefault("config", {}).setdefault("configurable", {})["thread_id"] = checkpoint_tid
-            _announce_checkpoint_state(graph, selections["ticker"], selections["analysis_date"])
+                msg_type, content = classify_message_type(message)
+                if content and content.strip():
+                    message_buffer.add_message(msg_type, content)
 
-        # Stream the analysis. On resume, feed None so LangGraph continues the
-        # interrupted run instead of re-appending the initial state (#1249); the
-        # try/finally tears the checkpointer down even if the stream raises.
-        trace = []
-        try:
-            for messages, chunk in graph.stream_run(graph.checkpoint_input(init_agent_state), **args):
-                for message in messages:
-                    msg_id = getattr(message, "id", None)
-                    if msg_id is not None:
-                        if msg_id in message_buffer._processed_message_ids:
-                            continue
-                        message_buffer._processed_message_ids.add(msg_id)
+                if hasattr(message, "tool_calls") and message.tool_calls:
+                    for tool_call in message.tool_calls:
+                        if isinstance(tool_call, dict):
+                            message_buffer.add_tool_call(tool_call["name"], tool_call["args"])
+                        else:
+                            message_buffer.add_tool_call(tool_call.name, tool_call.args)
 
-                    msg_type, content = classify_message_type(message)
-                    if content and content.strip():
-                        message_buffer.add_message(msg_type, content)
-
-                    if hasattr(message, "tool_calls") and message.tool_calls:
-                        for tool_call in message.tool_calls:
-                            if isinstance(tool_call, dict):
-                                message_buffer.add_tool_call(tool_call["name"], tool_call["args"])
-                            else:
-                                message_buffer.add_tool_call(tool_call.name, tool_call.args)
-
-                if chunk is None:   # a step inside an analyst's graph: messages only
-                    update_display(layout, stats_handler=stats_handler, start_time=start_time)
-                    continue
-
-                update_analyst_statuses(
-                    message_buffer,
-                    chunk,
-                    wall_time_tracker=analyst_wall_time_tracker,
-                )
-
-                # Research Team - Handle Investment Debate State
-                if chunk.get("investment_debate_state"):
-                    debate_state = chunk["investment_debate_state"]
-                    bull_hist = debate_state.get("bull_history", "").strip()
-                    bear_hist = debate_state.get("bear_history", "").strip()
-                    judge = (chunk.get("investment_plan") or "").strip()
-
-                    # Only update status when there's actual content
-                    if bull_hist or bear_hist:
-                        update_research_team_status("in_progress")
-                    if bull_hist:
-                        message_buffer.update_report_section(
-                            "investment_plan", f"### {AGENTS['bull'].name} 분석\n{bull_hist}"
-                        )
-                    if bear_hist:
-                        message_buffer.update_report_section(
-                            "investment_plan", f"### {AGENTS['bear'].name} 분석\n{bear_hist}"
-                        )
-                    if judge:
-                        message_buffer.update_report_section(
-                            "investment_plan", f"### {AGENTS['research_manager'].name} 결정\n{judge}"
-                        )
-                        update_research_team_status("completed")
-                        message_buffer.update_agent_status("Trader", "in_progress")
-
-                # Trading Team
-                if chunk.get("trader_investment_plan"):
-                    message_buffer.update_report_section(
-                        "trader_investment_plan", chunk["trader_investment_plan"]
-                    )
-                    if message_buffer.agent_status.get("Trader") != "completed":
-                        message_buffer.update_agent_status("Trader", "completed")
-                        message_buffer.update_agent_status("Aggressive Analyst", "in_progress")
-
-                # Risk Management Team - Handle Risk Debate State
-                if chunk.get("risk_debate_state"):
-                    risk_state = chunk["risk_debate_state"]
-                    agg_hist = risk_state.get("aggressive_history", "").strip()
-                    con_hist = risk_state.get("conservative_history", "").strip()
-                    neu_hist = risk_state.get("neutral_history", "").strip()
-                    judge = (chunk.get("final_trade_decision") or "").strip()
-
-                    if agg_hist:
-                        if message_buffer.agent_status.get("Aggressive Analyst") != "completed":
-                            message_buffer.update_agent_status("Aggressive Analyst", "in_progress")
-                        message_buffer.update_report_section(
-                            "final_trade_decision", f"### {AGENTS['aggressive'].name} 분석\n{agg_hist}"
-                        )
-                    if con_hist:
-                        if message_buffer.agent_status.get("Conservative Analyst") != "completed":
-                            message_buffer.update_agent_status("Conservative Analyst", "in_progress")
-                        message_buffer.update_report_section(
-                            "final_trade_decision", f"### {AGENTS['conservative'].name} 분석\n{con_hist}"
-                        )
-                    if neu_hist:
-                        if message_buffer.agent_status.get("Neutral Analyst") != "completed":
-                            message_buffer.update_agent_status("Neutral Analyst", "in_progress")
-                        message_buffer.update_report_section(
-                            "final_trade_decision", f"### {AGENTS['neutral'].name} 분석\n{neu_hist}"
-                        )
-                    if judge and message_buffer.agent_status.get("Portfolio Manager") != "completed":
-                        message_buffer.update_agent_status("Portfolio Manager", "in_progress")
-                        message_buffer.update_report_section(
-                            "final_trade_decision", f"### {AGENTS['portfolio_manager'].name} 결정\n{judge}"
-                        )
-                        message_buffer.update_agent_status("Aggressive Analyst", "completed")
-                        message_buffer.update_agent_status("Conservative Analyst", "completed")
-                        message_buffer.update_agent_status("Neutral Analyst", "completed")
-                        message_buffer.update_agent_status("Portfolio Manager", "completed")
-
+            if chunk is None:   # a step inside an analyst's graph: messages only
                 update_display(layout, stats_handler=stats_handler, start_time=start_time)
+                return
 
-                trace.append(chunk)
-
-            # Streamed chunks are per-node deltas, not full state. Merge them
-            # so every report field populated across the run is present.
-            final_state = {}
-            for chunk in trace:
-                final_state.update(chunk)
-
-            # Clean run: log the decision, then drop this run's checkpoint so a
-            # later run starts fresh. A mid-stream failure skips both, keeping
-            # the checkpoint for resume.
-            graph.record_decision(selections["ticker"], selections["analysis_date"], final_state)
-            graph.clear_checkpoint_on_success(
-                selections["ticker"], selections["analysis_date"], selections["asset_type"], portfolio
+            update_analyst_statuses(
+                message_buffer,
+                chunk,
+                wall_time_tracker=analyst_wall_time_tracker,
             )
-        finally:
-            # Always restore the plain uncheckpointed graph, even on failure.
-            graph.end_checkpoint()
+
+            # Research Team - Handle Investment Debate State
+            if chunk.get("investment_debate_state"):
+                debate_state = chunk["investment_debate_state"]
+                bull_hist = debate_state.get("bull_history", "").strip()
+                bear_hist = debate_state.get("bear_history", "").strip()
+                judge = (chunk.get("investment_plan") or "").strip()
+
+                # Only update status when there's actual content
+                if bull_hist or bear_hist:
+                    update_research_team_status("in_progress")
+                if bull_hist:
+                    message_buffer.update_report_section(
+                        "investment_plan", f"### {AGENTS['bull'].name} 분석\n{bull_hist}"
+                    )
+                if bear_hist:
+                    message_buffer.update_report_section(
+                        "investment_plan", f"### {AGENTS['bear'].name} 분석\n{bear_hist}"
+                    )
+                if judge:
+                    message_buffer.update_report_section(
+                        "investment_plan", f"### {AGENTS['research_manager'].name} 결정\n{judge}"
+                    )
+                    update_research_team_status("completed")
+                    message_buffer.update_agent_status("Trader", "in_progress")
+
+            # Trading Team
+            if chunk.get("trader_investment_plan"):
+                message_buffer.update_report_section(
+                    "trader_investment_plan", chunk["trader_investment_plan"]
+                )
+                if message_buffer.agent_status.get("Trader") != "completed":
+                    message_buffer.update_agent_status("Trader", "completed")
+                    message_buffer.update_agent_status("Aggressive Analyst", "in_progress")
+
+            # Risk Management Team - Handle Risk Debate State
+            if chunk.get("risk_debate_state"):
+                risk_state = chunk["risk_debate_state"]
+                agg_hist = risk_state.get("aggressive_history", "").strip()
+                con_hist = risk_state.get("conservative_history", "").strip()
+                neu_hist = risk_state.get("neutral_history", "").strip()
+                judge = (chunk.get("final_trade_decision") or "").strip()
+
+                if agg_hist:
+                    if message_buffer.agent_status.get("Aggressive Analyst") != "completed":
+                        message_buffer.update_agent_status("Aggressive Analyst", "in_progress")
+                    message_buffer.update_report_section(
+                        "final_trade_decision", f"### {AGENTS['aggressive'].name} 분석\n{agg_hist}"
+                    )
+                if con_hist:
+                    if message_buffer.agent_status.get("Conservative Analyst") != "completed":
+                        message_buffer.update_agent_status("Conservative Analyst", "in_progress")
+                    message_buffer.update_report_section(
+                        "final_trade_decision", f"### {AGENTS['conservative'].name} 분석\n{con_hist}"
+                    )
+                if neu_hist:
+                    if message_buffer.agent_status.get("Neutral Analyst") != "completed":
+                        message_buffer.update_agent_status("Neutral Analyst", "in_progress")
+                    message_buffer.update_report_section(
+                        "final_trade_decision", f"### {AGENTS['neutral'].name} 분석\n{neu_hist}"
+                    )
+                if judge and message_buffer.agent_status.get("Portfolio Manager") != "completed":
+                    message_buffer.update_agent_status("Portfolio Manager", "in_progress")
+                    message_buffer.update_report_section(
+                        "final_trade_decision", f"### {AGENTS['portfolio_manager'].name} 결정\n{judge}"
+                    )
+                    message_buffer.update_agent_status("Aggressive Analyst", "completed")
+                    message_buffer.update_agent_status("Conservative Analyst", "completed")
+                    message_buffer.update_agent_status("Neutral Analyst", "completed")
+                    message_buffer.update_agent_status("Portfolio Manager", "completed")
+
+            update_display(layout, stats_handler=stats_handler, start_time=start_time)
+
+        # graph.run 이 초기 상태, 체크포인트(--checkpoint 재개 #1249), 결정 기록, 체크포인트
+        # 정리를 맡는다 (#267). 저장은 아래에서 사용자에게 물은 뒤에 한다.
+        result = graph.run(
+            selections["ticker"], selections["analysis_date"], save=False,
+            asset_type=selections["asset_type"], portfolio=portfolio, on_step=on_step,
+        )
+        final_state = result.final_state
 
         for agent in message_buffer.agent_status:
             message_buffer.update_agent_status(agent, "completed")
@@ -386,12 +357,48 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
         )
     console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
 
+    _drop_pending_input()
     _offer_reports(final_state, graph, selections["ticker"],
                    save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
 
 
+def _drop_pending_input() -> None:
+    """Discard input that reached the terminal while the live screen owned it.
+
+    Keys or scrolls during the analysis and terminal replies (a cursor-position
+    report like ``ESC[12;1R``) wait in the input buffer, and the save question
+    read them as the start of its answer: a typed ``Y`` arrived as
+    ``\\x1b[12;1RY`` and nothing was saved (#267).
+    """
+    try:
+        import termios
+        fd = sys.stdin.fileno()
+    except (ImportError, AttributeError, OSError):   # Windows, no stdin, or a stand-in stdin
+        return
+    if os.isatty(fd):
+        termios.tcflush(fd, termios.TCIFLUSH)
+
+
+# Escape sequences and control characters a terminal can slip into a typed line
+# (cursor reports, focus events, arrow keys); they are not part of the answer.
+_TERMINAL_NOISE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]|[\x00-\x1f\x7f]")
+
+
 def _yes(question: str) -> bool:
-    return typer.prompt(question, default="Y").strip().upper() in ("Y", "YES", "")
+    """Ask a Y/N question; Enter means yes. An answer that is neither is asked again.
+
+    A terminal can put bytes into the line while the question waits, so a typed
+    ``Y`` arrived as ``\\x1b[12;1RY`` and counted as no (#267). Those are dropped,
+    and anything still unreadable is shown and asked again rather than taken as no.
+    """
+    while True:
+        raw = typer.prompt(question, default="Y")
+        answer = _TERMINAL_NOISE.sub("", raw).strip().upper()
+        if answer in ("Y", "YES", ""):
+            return True
+        if answer in ("N", "NO"):
+            return False
+        console.print(f"[yellow]Y 또는 N 으로 답해 주세요 (받은 입력: {raw!r})[/yellow]")
 
 
 def _graphical_browser():
@@ -433,7 +440,7 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
     """
     asked = save is None
     if asked:
-        save = typer.prompt("보고서를 저장할까요?", default="Y").strip().upper() in ("Y", "YES", "")
+        save = _yes("보고서를 저장할까요?")
     if save:
         # Under results_dir, not the working directory: in Docker the working
         # directory is inside the container and the report goes with it, while
@@ -460,6 +467,6 @@ def _offer_reports(final_state, graph, ticker, save=None, show=None, html=None):
                 _open_page(page)
 
     if show is None:
-        show = typer.prompt("\n전체 보고서를 화면에 표시할까요?", default="Y").strip().upper() in ("Y", "YES", "")
+        show = _yes("\n전체 보고서를 화면에 표시할까요?")
     if show:
         display_complete_report(final_state)

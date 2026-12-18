@@ -486,3 +486,69 @@ def test_run_save_failure_raises_and_never_says_done(tmp_path, offline, monkeypa
     with pytest.raises(OSError, match="저장 실패"):
         graph.run("NVDA", TRADE_DATE)
     assert "done" not in [e["type"] for e in events]
+
+
+# --- #267: CLI 가 쓰는 run(save=False, on_step=…) ------------------------------------
+
+@pytest.mark.unit
+def test_run_hands_each_stream_step_to_on_step_and_records_the_decision(tmp_path, offline):
+    steps: list[tuple[list, dict | None]] = []
+    graph = _run_graph_with(tmp_path, ScriptedModel(), callbacks=["tool-stats"])
+    asked: list[dict] = []
+    real_args = graph.propagator.get_graph_args
+    graph.propagator.get_graph_args = lambda **k: asked.append(k) or real_args()
+
+    result = graph.run("NVDA", TRADE_DATE, save=False, on_step=lambda m, s: steps.append((m, s)))
+
+    states = [s for _, s in steps if s is not None]
+    assert steps and states
+    merged: dict = {}
+    for s in states:
+        merged.update(s)
+    assert result.final_state == merged and result.rating == "Overweight"
+    assert result.report_path is None
+    assert [e["rating"] for e in graph.memory_log.load_entries()] == ["Overweight"]
+    assert asked == [{"callbacks": ["tool-stats"]}]          # 도구 통계 콜백이 그래프 실행으로
+
+
+@pytest.mark.unit
+def test_run_start_says_whether_a_checkpointed_run_resumed(tmp_path, monkeypatch, offline):
+    events: list[dict] = []
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg.update(results_dir=str(tmp_path / "results"), data_cache_dir=str(tmp_path / "cache"),
+               memory_log_path=str(tmp_path / "log.md"), checkpoint_enabled=True)
+    model = ScriptedModel(fail_at=12)
+    graph = trading_graph.TradingAgentsGraph(config=cfg, llms=(model, model), progress_callback=events.append)
+
+    with pytest.raises(RuntimeError, match="provider unavailable"):
+        graph.run("NVDA", TRADE_DATE, save=False, on_step=lambda m, s: None)
+    graph.run("NVDA", TRADE_DATE, save=False, on_step=lambda m, s: None)
+
+    starts = [e for e in events if e["type"] == "run_start"]
+    assert [s["resumed"] for s in starts] == [False, True]
+
+
+@pytest.mark.unit
+def test_run_start_has_no_resumed_without_checkpointing(tmp_path, offline):
+    events: list[dict] = []
+    graph = _run_graph_with(tmp_path, ScriptedModel(), progress_callback=events.append)
+    graph.run("NVDA", TRADE_DATE, save=False, on_step=lambda m, s: None)
+    assert "resumed" not in events[0]
+
+
+@pytest.mark.unit
+def test_a_completed_run_records_its_decision_and_clears_its_checkpoint(tmp_path, offline):
+    """#267: CLI 가 직접 하던 기록·체크포인트 정리를 실행 입구가 한다 (CLI 대역이 아닌 실제 그래프)."""
+    from tradingagents.graph.checkpointer import checkpoint_step
+
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg.update(results_dir=str(tmp_path / "results"), data_cache_dir=str(tmp_path / "cache"),
+               memory_log_path=str(tmp_path / "log.md"), checkpoint_enabled=True)
+    model = ScriptedModel()
+    graph = trading_graph.TradingAgentsGraph(config=cfg, llms=(model, model))
+
+    graph.run("NVDA", TRADE_DATE, save=False, on_step=lambda m, s: None)
+
+    assert [e["rating"] for e in graph.memory_log.load_entries()] == ["Overweight"]
+    signature = graph._run_signature("stock")
+    assert checkpoint_step(cfg["data_cache_dir"], "NVDA", TRADE_DATE, signature) is None

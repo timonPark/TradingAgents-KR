@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 import cli.run as cli_run
+from tests.graph_doubles import CliRunMixin
 from tradingagents.graph.trading_graph import TradingAgentsGraph
 from tradingagents.memory import TradingMemoryLog
 
@@ -42,7 +43,7 @@ def test_record_decision_skips_a_run_without_a_decision(tmp_path):
 
 # --- the CLI path ----------------------------------------------------------------
 
-class _FakeGraph:
+class _FakeGraph(CliRunMixin):
     """Records the lifecycle calls run_analysis makes."""
 
     def __init__(self, resuming=None):
@@ -122,7 +123,7 @@ def _run_cli(monkeypatch, tmp_path, fake):
     from cli.models import AnalystType
 
     buffer = _FakeBuffer()
-    monkeypatch.setattr(cli_run, "TradingAgentsGraph", lambda *a, **k: fake)
+    monkeypatch.setattr(cli_run, "TradingAgentsGraph", lambda *a, **k: fake.built(**k))
     monkeypatch.setattr(cli_run, "message_buffer", buffer)
     monkeypatch.setattr(cli_run, "create_layout", lambda: None)
     monkeypatch.setattr(cli_run, "update_display", lambda *a, **k: None)
@@ -199,3 +200,11 @@ def test_recording_a_run_writes_its_state_log(tmp_path):
     graph.record_decision("NVDA", "2026-09-23", state)
 
     assert list(tmp_path.glob("NVDA/TradingAgentsStrategy_logs/full_states_log_2026-09-23.json"))
+
+
+@pytest.mark.unit
+def test_the_cli_runs_without_saving_so_it_can_ask_first(tmp_path, monkeypatch):
+    """#267: 저장은 분석 뒤 "보고서를 저장할까요?" 질문에서 한다 — 실행 입구는 저장하지 않는다."""
+    fake = _FakeGraph()
+    _run_cli(monkeypatch, tmp_path, fake)
+    assert fake.run_kwargs["save"] is False

@@ -2,6 +2,8 @@
 terminal stops up front, naming what to set, instead of waiting on a prompt."""
 
 import datetime
+import os
+import sys
 
 import pytest
 import typer
@@ -327,3 +329,41 @@ def test_a_page_the_browser_cannot_open_is_pointed_to(monkeypatch, tmp_path, cap
 
     # Task 9f (#85): "the page is at:" → "페이지 경로:"
     assert "complete_report.html" in capsys.readouterr().out.split("페이지 경로:")[-1]
+
+
+@pytest.mark.unit
+def test_input_left_by_the_live_screen_does_not_reach_the_save_answer(monkeypatch):
+    # #267: a cursor-position report the terminal sent during the analysis sat in
+    # the input buffer, so a typed "Y" arrived as "\x1b[12;1RY" and saved nothing.
+    pty = pytest.importorskip("pty")
+    master, slave = pty.openpty()
+    with os.fdopen(slave, "r", closefd=True) as tty_in:
+        monkeypatch.setattr(sys, "stdin", tty_in)
+        os.write(master, b"\x1b[12;1R")
+        run._drop_pending_input()
+        os.write(master, b"Y\n")
+        assert tty_in.readline() == "Y\n"
+    os.close(master)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("typed", ["\x1b[12;1RY", "Y\x1b[I", "\x12Y", " y "])
+def test_terminal_noise_in_the_save_answer_still_reads_as_yes(monkeypatch, tmp_path, typed):
+    # #267: in a real terminal the save answer carried bytes the user never typed,
+    # so "Y" counted as no and nothing was saved.
+    asked = _answer(monkeypatch, {"보고서를 저장": typed, "저장 경로": None, "HTML": "N",
+                                  "전체 보고서를 화면에 표시": "N"})
+
+    run._offer_reports(STATE, _report_graph(tmp_path), "NVDA")
+
+    assert [q for q in asked if "저장 경로" in q]
+    assert list(tmp_path.glob("reports/NVDA_*/complete_report.md"))
+
+
+@pytest.mark.unit
+def test_an_unreadable_answer_is_asked_again_instead_of_taken_as_no(monkeypatch, capsys):
+    answers = iter(["[12;1RY", "Y"])
+    monkeypatch.setattr(run.typer, "prompt", lambda text, default=None, **k: next(answers))
+
+    assert run._yes("보고서를 저장할까요?") is True
+    assert "[12;1RY" in capsys.readouterr().out
