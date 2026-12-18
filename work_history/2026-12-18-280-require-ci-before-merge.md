@@ -1,7 +1,7 @@
 # [#280] 머지 전 CI 통과를 브랜치 보호로 강제
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/280
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/281
 - 브랜치: chore/280-require-ci-before-merge
 - 작업 기간: 2026-12-18
 
@@ -18,7 +18,7 @@
 ## 검증 결과
 
 - 보호 규칙: `gh api repos/timonPark/TradingAgents-KR/branches/main/protection` 이 필수 항목 6개를 돌려줌
-- CI 도는 중 머지 시도: (아래 PR 에서 기록)
+- CI 도는 중 머지 상태: PR #281 에서 ruff 만 끝나고 테스트 5개가 도는 동안 `mergeStateStatus` = `BLOCKED` (보호 전 #279 는 같은 상황에서 `UNSTABLE` 이었고 머지됐다). 실제 `gh pr merge` 시도는 승인 없는 머지가 될 수 있어 하지 않았다
 - 채점
 
   | 항목 | 실수 | 바뀐 것 | 판정 | 이유 |
