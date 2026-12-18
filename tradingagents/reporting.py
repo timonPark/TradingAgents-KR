@@ -11,6 +11,7 @@ from pathlib import Path
 
 from tradingagents.agent_registry import TEAMS
 from tradingagents.agents.rating import display_rating, run_rating
+from tradingagents.report_checks import render_warnings_md, report_date_warnings
 
 
 def analyst_names(keys) -> list[str]:
@@ -83,6 +84,8 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
     ``settings`` (``TradingAgentsGraph.run_settings()``) adds what produced the run
     to the report's header. ``html`` also writes ``complete_report.html``, one
     self-contained page of the same report (#1419).
+    Date problems in the agents' text (#230) are listed at the end as warnings;
+    the text itself is not changed, and a report without problems gains nothing.
     Reusing a directory replaces the generated report files, removing sections
     absent from this run and disabled HTML. Other files and directories are kept.
     """
@@ -97,6 +100,9 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
         content = "\n\n".join(f"### {agent}\n{text}" for agent, _filename, text in written)
         sections.append(f"## {heading}\n\n{content}")
 
+    warnings = report_date_warnings(parts, final_state.get("trade_date"))
+    if warnings:
+        sections.append(render_warnings_md(warnings))
     (save_path / "complete_report.md").write_text(
         _header(ticker, final_state, settings) + "\n\n".join(sections), encoding="utf-8"
     )
@@ -104,7 +110,7 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
         from tradingagents.report_html import render_report
 
         (save_path / "complete_report.html").write_text(
-            render_report(ticker, final_state, settings, parts), encoding="utf-8"
+            render_report(ticker, final_state, settings, parts, warnings), encoding="utf-8"
         )
     else:
         (save_path / "complete_report.html").unlink(missing_ok=True)
