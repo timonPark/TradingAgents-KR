@@ -356,8 +356,26 @@ def run_analysis(checkpoint: bool | None = None, portfolio=None, flags=None):
         )
     console.print(f"[dim]{analyst_wall_time_tracker.format_summary()}[/dim]")
 
+    _drop_pending_input()
     _offer_reports(final_state, graph, selections["ticker"],
                    save=flags.get("save"), show=flags.get("show"), html=flags.get("html"))
+
+
+def _drop_pending_input() -> None:
+    """Discard input that reached the terminal while the live screen owned it.
+
+    Keys or scrolls during the analysis and terminal replies (a cursor-position
+    report like ``ESC[12;1R``) wait in the input buffer, and the save question
+    read them as the start of its answer: a typed ``Y`` arrived as
+    ``\\x1b[12;1RY`` and nothing was saved (#267).
+    """
+    try:
+        import termios
+        fd = sys.stdin.fileno()
+    except (ImportError, AttributeError, OSError):   # Windows, no stdin, or a stand-in stdin
+        return
+    if os.isatty(fd):
+        termios.tcflush(fd, termios.TCIFLUSH)
 
 
 def _yes(question: str) -> bool:
