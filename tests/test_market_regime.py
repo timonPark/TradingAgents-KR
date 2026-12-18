@@ -147,3 +147,43 @@ def test_the_block_reads_in_korean():
     assert "- 종가: 90.00" in text
     assert "- 20일 이동평균: 99.50 (종가가 9.5% 아래)" in text
     assert "- 최근 25거래일 분산일: 0일 (없음)" in text
+
+
+# --- 백테스트 국면 구분: 200일선 위·아래 (#232) ----------------------------------
+
+@pytest.mark.unit
+def test_trend_side_is_where_the_close_sits_against_the_200_day_line():
+    rising = mr.compute_index_regime("KOSPI", _frame([100.0] * 199 + [120.0]), "2030-01-01")
+    falling = mr.compute_index_regime("KOSPI", _frame([100.0] * 199 + [80.0]), "2030-01-01")
+    short = mr.compute_index_regime("KOSPI", _frame([100.0] * 199), "2030-01-01")
+
+    assert mr.trend_side(rising) == "above"
+    assert mr.trend_side(falling) == "below"
+    assert mr.trend_side(short) is None   # 200일이 안 되면 판정하지 않는다
+
+
+@pytest.mark.unit
+def test_each_date_is_judged_only_on_the_index_up_to_that_date(monkeypatch):
+    """한 번 받은 일봉으로 여러 날을 판정해도, 각 날은 그 날 이후 행을 보지 않는다."""
+    frame = _frame([100.0] * 250 + [50.0] * 30)     # 250번째 거래일 뒤 폭락
+    before_crash = frame["Date"].iloc[249].strftime("%Y-%m-%d")
+    after_crash = frame["Date"].iloc[-1].strftime("%Y-%m-%d")
+    calls = []
+
+    def load(code, as_of, calendar_days=400):
+        calls.append((code, as_of))
+        return frame
+
+    monkeypatch.setattr(pykrx, "load_index_ohlcv", load)
+
+    sides = mr.trend_by_date([after_crash, before_crash])
+
+    assert sides == {after_crash: "below", before_crash: "above"}
+    assert calls == [("1001", after_crash)]   # KOSPI 일봉을 가장 늦은 분석일까지 한 번만
+
+
+@pytest.mark.unit
+def test_a_date_before_any_index_data_is_unknown(monkeypatch):
+    monkeypatch.setattr(pykrx, "load_index_ohlcv", lambda code, as_of, calendar_days=400: _frame([100.0] * 300))
+
+    assert mr.trend_by_date(["2024-06-03"]) == {"2024-06-03": None}

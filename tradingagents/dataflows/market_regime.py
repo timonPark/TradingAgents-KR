@@ -85,6 +85,41 @@ def render_index_regime(regime: IndexRegime) -> str:
     return "\n".join(lines)
 
 
+# 시장 국면 구분 (#232): 분석일 지수 종가가 이 이동평균 위인지 아래인지. 1차는 두 구간으로 단순하게.
+TREND_WINDOW = 200
+
+
+def trend_side(regime: IndexRegime, window: int = TREND_WINDOW) -> str | None:
+    """종가가 ``window`` 일 이동평균 위면 ``"above"``, 아래면 ``"below"``. 데이터 부족이면 ``None``."""
+    average = regime.moving_averages.get(window)
+    if average is None:
+        return None
+    return "above" if regime.close >= average else "below"
+
+
+def trend_by_date(dates: list[str], name: str = "KOSPI") -> dict[str, str | None]:
+    """분석일마다 ``name`` 지수의 ``trend_side`` (#232, 백테스트 국면별 적중률).
+
+    가장 늦은 분석일까지의 일봉을 한 번에 받고, 날짜마다 ``compute_index_regime`` 이 그 날
+    이후 행을 버린 뒤 계산한다. 조회 실패는 예외로 올라간다 (부르는 쪽이 표시를 정한다).
+    그 날 이전 데이터가 없는 분석일은 ``None``.
+    """
+    from tradingagents.dataflows.vendors.pykrx import load_index_ohlcv
+
+    if not dates:
+        return {}
+    first, last = min(dates), max(dates)
+    span = (pd.Timestamp(last) - pd.Timestamp(first)).days + 400   # 첫 분석일에도 200일선이 나오게
+    frame = load_index_ohlcv(INDEX_CODES[name], last, calendar_days=span)
+    sides: dict[str, str | None] = {}
+    for date in dict.fromkeys(dates):
+        try:
+            sides[date] = trend_side(compute_index_regime(name, frame, date))
+        except ValueError:   # 그 날 이전 지수 데이터가 없다
+            sides[date] = None
+    return sides
+
+
 def get_index_regimes(trade_date: str) -> str:
     """KOSPI·KOSDAQ 지수 국면 블록. 조회·계산이 실패한 지수는 실패 문구로 대신한다.
 
