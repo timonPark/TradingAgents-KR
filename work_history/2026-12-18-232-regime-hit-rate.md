@@ -1,7 +1,7 @@
 # [#232] 시장 국면별 분석가·최종 등급 적중률
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/232
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/282
 - 브랜치: feat/232-regime-hit-rate
 - 작업 기간: 2026-12-18
 
