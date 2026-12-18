@@ -39,7 +39,7 @@ def test_options_still_parse_without_a_subcommand(runner):
 def test_backtest_does_not_also_run_an_analysis(runner, monkeypatch, tmp_path):
     swept = []
     monkeypatch.setattr(m, "run_backtest", lambda *a, **kw: swept.append((a, kw)) or _Result(tmp_path))
-    monkeypatch.setattr(m, "summarize", lambda log: _Summary())
+    monkeypatch.setattr(m, "summarize", lambda log, **kw: _Summary())
 
     result = runner.invoke(m.app, ["backtest", "NVDA,AAPL", "--start", "2026-06-01",
                                    "--end", "2026-06-15", "--every", "7"])
@@ -104,7 +104,7 @@ def test_backtest_can_continue_an_interrupted_sweep(runner, monkeypatch, tmp_pat
     """Resuming is what makes a long sweep practical, and the Python API has it."""
     swept = []
     monkeypatch.setattr(m, "run_backtest", lambda *a, **kw: swept.append(kw) or _Result(tmp_path))
-    monkeypatch.setattr(m, "summarize", lambda log: _Summary())
+    monkeypatch.setattr(m, "summarize", lambda log, **kw: _Summary())
 
     result = runner.invoke(m.app, ["backtest", "NVDA", "--start", "2026-06-01",
                                    "--end", "2026-06-08", "--run-id", "20260617_120000"])
@@ -149,7 +149,7 @@ def test_backtest_shows_each_cell_and_how_to_continue(runner, monkeypatch, tmp_p
         return _Result(tmp_path)
 
     monkeypatch.setattr(m, "run_backtest", sweep)
-    monkeypatch.setattr(m, "summarize", lambda log: _Summary())
+    monkeypatch.setattr(m, "summarize", lambda log, **kw: _Summary())
 
     result = runner.invoke(m.app, ["backtest", "NVDA", "--start", "2026-06-01", "--end", "2026-06-08"])
 
@@ -165,7 +165,7 @@ def test_backtest_shows_each_cell_and_how_to_continue(runner, monkeypatch, tmp_p
 def test_backtest_takes_its_analysts_as_an_analysis_does(runner, monkeypatch, tmp_path, args, analysts):
     swept = []
     monkeypatch.setattr(m, "run_backtest", lambda *a, **kw: swept.append(kw) or _Result(tmp_path))
-    monkeypatch.setattr(m, "summarize", lambda log: _Summary())
+    monkeypatch.setattr(m, "summarize", lambda log, **kw: _Summary())
 
     result = runner.invoke(m.app, ["backtest", "NVDA", "--start", "2026-06-01", "--end", "2026-06-01", *args])
 
@@ -189,3 +189,18 @@ def test_backtest_refuses_a_selection_before_the_sweep(runner, monkeypatch, args
 # ChatGPT 플랜 로그인/로그아웃 테스트는 Task 2 (#21) 에서 삭제되었습니다 —
 # `login`/`logout` 명령은 하드 포크(ADR-0001) 로 제거되었으며 Claude Code CLI
 # 가 자체 OAuth 를 관리합니다 (`claude login`).
+
+
+@pytest.mark.unit
+def test_backtest_splits_its_summary_by_the_kospi_regime(runner, monkeypatch, tmp_path):
+    """The sweep's summary is scored by market regime too, from the KOSPI 200-day line (#232)."""
+    from tradingagents.dataflows.market_regime import trend_by_date
+
+    asked = []
+    monkeypatch.setattr(m, "run_backtest", lambda *a, **kw: _Result(tmp_path))
+    monkeypatch.setattr(m, "summarize", lambda log, **kw: asked.append(kw) or _Summary())
+
+    result = runner.invoke(m.app, ["backtest", "005930", "--start", "2026-06-01", "--end", "2026-06-01"])
+
+    assert result.exit_code == 0, result.output
+    assert asked == [{"regimes": trend_by_date}]

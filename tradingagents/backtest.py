@@ -118,6 +118,20 @@ class RatingScore:
     mean_alpha: float
 
 
+# 시장 국면 표시명 (#232). 국면은 분석일 KOSPI 종가가 200일선 위인지 아래인지
+# (``market_regime.trend_side``). ``None`` 은 지수 데이터가 모자라 판정하지 못한 날.
+REGIME_INDEX = "KOSPI"
+_REGIME_NAMES = {"above": "200일선 위", "below": "200일선 아래"}
+
+
+@dataclass
+class RegimeScores:
+    """한 시장 국면에 속한 정산 항목의 최종 등급·분석가 등급 채점 (#232)."""
+    count: int
+    by_rating: dict[str, RatingScore]
+    by_agent: dict[str, dict[str, RatingScore]]
+
+
 @dataclass
 class BacktestSummary:
     resolved: int
@@ -128,6 +142,9 @@ class BacktestSummary:
     by_agent: dict[str, dict[str, RatingScore]] = field(default_factory=dict)
     agent_paired: int = 0
     agent_unmatched: int = 0
+    by_regime: dict[str, RegimeScores] = field(default_factory=dict)
+    regime_unknown: int = 0
+    regime_error: str = ""
 
     def render(self) -> str:
         lines = [f"Resolved cells: {self.resolved} · pending: {self.pending}"
@@ -149,6 +166,8 @@ class BacktestSummary:
         )
         if self.agent_paired or self.agent_unmatched:
             lines += ["", *self._render_agents()]
+        if self.by_regime or self.regime_unknown or self.regime_error:
+            lines += ["", *self._render_regimes()]
         return "\n".join(lines)
 
     def _render_agents(self) -> list[str]:
@@ -159,17 +178,42 @@ class BacktestSummary:
             lines.append("채점할 분석가 등급이 없습니다 (짝지은 리포트에서 등급을 읽지 못함).")
         for agent, scores in self.by_agent.items():
             lines.append(f"- {_AGENT_NAMES.get(agent, agent)}")
-            for rating, score in scores.items():
-                if score.count < MIN_AGENT_SAMPLES:
-                    detail = "표본 부족"
-                else:
-                    called = (f"적중 {score.hit_rate:.0%}" if score.hit_rate is not None
-                              else "방향 없음")
-                    detail = f"{called}, 평균 알파 {score.mean_alpha:+.2%}"
-                lines.append(f"  - {display_rating(rating)}: n={score.count}, {detail}")
+            lines += _render_scores(scores, "  ")
         lines.append(f"표본이 {MIN_AGENT_SAMPLES}건 미만인 칸은 적중률·평균 알파를 내지 않습니다. "
                      "짝 없음은 같은 종목·분석일의 리포트가 없는 정산 항목입니다.")
         return lines
+
+
+    def _render_regimes(self) -> list[str]:
+        """시장 국면별 표: 국면마다 최종 등급과 분석가 등급의 적중률 (#232)."""
+        lines = [f"시장 국면별 적중률 — 분석일 {REGIME_INDEX} 종가가 200일선 위·아래"]
+        if self.regime_error:
+            lines.append(f"{REGIME_INDEX} 지수를 조회하지 못해 국면별로 나누지 못했습니다: {self.regime_error}")
+            return lines
+        for regime, scores in self.by_regime.items():
+            lines.append(f"- {_REGIME_NAMES[regime]}: 정산 {scores.count}건")
+            lines.append("  - 최종 등급")
+            lines += _render_scores(scores.by_rating, "    ")
+            for agent, agent_scores in scores.by_agent.items():
+                lines.append(f"  - {_AGENT_NAMES.get(agent, agent)}")
+                lines += _render_scores(agent_scores, "    ")
+        if self.regime_unknown:
+            lines.append(f"- 판정 불가 (지수 데이터 부족): 정산 {self.regime_unknown}건")
+        lines.append(f"표본이 {MIN_AGENT_SAMPLES}건 미만인 칸은 적중률·평균 알파를 내지 않습니다.")
+        return lines
+
+
+def _render_scores(scores: dict[str, RatingScore], indent: str) -> list[str]:
+    """등급별 표본 수·적중률·평균 알파 줄. 표본이 ``MIN_AGENT_SAMPLES`` 미만이면 숫자 대신 "표본 부족"."""
+    lines = []
+    for rating, score in scores.items():
+        if score.count < MIN_AGENT_SAMPLES:
+            detail = "표본 부족"
+        else:
+            called = f"적중 {score.hit_rate:.0%}" if score.hit_rate is not None else "방향 없음"
+            detail = f"{called}, 평균 알파 {score.mean_alpha:+.2%}"
+        lines.append(f"{indent}- {display_rating(rating)}: n={score.count}, {detail}")
+    return lines
 
 
 def _new_run(runs: Path) -> str:
@@ -269,11 +313,22 @@ def _score(rating: str, alphas: list[float]) -> RatingScore:
     )
 
 
-def summarize(source: BacktestResult | str | Path, results_dir: str | Path | None = None) -> BacktestSummary:
+def _score_by_rating(resolved: list[tuple[dict, float]]) -> dict[str, RatingScore]:
+    return {rating: _score(rating, [a for e, a in resolved if e["rating"] == rating])
+            for rating in dict.fromkeys(e["rating"] for e, _ in resolved)}
+
+
+def summarize(source: BacktestResult | str | Path, results_dir: str | Path | None = None,
+              regimes: Callable[[list[str]], dict[str, str | None]] | None = None) -> BacktestSummary:
     """Score the settled decisions of a backtest, or of a memory log at a path, by rating.
 
     Each agent's ratings are scored too, from the reports under ``results_dir``.
     It defaults to the log's directory, which is where a sweep keeps both (#225).
+
+    ``regimes(dates)`` gives each analysis date's market regime (``"above"``/``"below"``
+    the 200-day line, ``None`` when unknown); with it the scores are split by regime as
+    well (#232). The CLI passes ``market_regime.trend_by_date``. It queries KRX, so a
+    failure is shown in the summary instead of ending it.
     """
     if isinstance(source, BacktestResult):
         path = source.log_path      # a run whose cells all failed wrote no log: nothing to score
@@ -287,19 +342,41 @@ def summarize(source: BacktestResult | str | Path, results_dir: str | Path | Non
     resolved = [(e, _alpha(e)) for e in entries
                 if not e["pending"] and e["rating"] != RATING_REVIEW]
     resolved = [(e, a) for e, a in resolved if a is not None]
-    by_rating = {rating: _score(rating, [a for e, a in resolved if e["rating"] == rating])
-                 for rating in dict.fromkeys(e["rating"] for e, _ in resolved)}
+    by_rating = _score_by_rating(resolved)
     unscored = sum(1 for e in entries if e["rating"] == RATING_REVIEW)
     # Report the window the outcomes were actually measured over, from the log.
     windows = {f"{e['holding'][:-1]} trading days" for e, _ in resolved
                if (e.get("holding") or "").endswith("d")}
     pairs = pair_agent_ratings(entries, results_dir if results_dir is not None else path.parent)
-    return BacktestSummary(resolved=len(resolved),
-                           pending=len(entries) - len(resolved) - unscored,
-                           by_rating=by_rating, unscored=unscored,
-                           holding=", ".join(sorted(windows)) or "the configured window",
-                           by_agent=score_agent_ratings(pairs),
-                           agent_paired=len(pairs.paired), agent_unmatched=pairs.unmatched)
+    summary = BacktestSummary(resolved=len(resolved),
+                              pending=len(entries) - len(resolved) - unscored,
+                              by_rating=by_rating, unscored=unscored,
+                              holding=", ".join(sorted(windows)) or "the configured window",
+                              by_agent=score_agent_ratings(pairs),
+                              agent_paired=len(pairs.paired), agent_unmatched=pairs.unmatched)
+    if regimes is not None and resolved:
+        _split_by_regime(summary, resolved, pairs, regimes)
+    return summary
+
+
+def _split_by_regime(summary: BacktestSummary, resolved: list[tuple[dict, float]],
+                     pairs: AgentRatingPairs, regimes: Callable[[list[str]], dict[str, str | None]]) -> None:
+    """Fill the summary's per-regime scores (#232), or the reason they could not be had."""
+    try:
+        side = regimes(sorted({e["date"] for e, _ in resolved}))
+    except Exception as exc:  # noqa: BLE001 — KRX 로그인·네트워크 실패가 요약 전체를 막지 않는다
+        logger.warning("Market regime lookup for the backtest summary failed: %s", exc)
+        summary.regime_error = str(exc)
+        return
+    for regime in _REGIME_NAMES:
+        in_regime = [(e, a) for e, a in resolved if side.get(e["date"]) == regime]
+        if not in_regime:
+            continue
+        agent_pairs = [(e, r) for e, r in pairs.paired if side.get(e["date"]) == regime]
+        summary.by_regime[regime] = RegimeScores(
+            count=len(in_regime), by_rating=_score_by_rating(in_regime),
+            by_agent=score_agent_ratings(AgentRatingPairs(paired=agent_pairs, unmatched=0)))
+    summary.regime_unknown = sum(1 for e, _ in resolved if side.get(e["date"]) not in _REGIME_NAMES)
 
 
 @dataclass

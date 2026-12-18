@@ -644,3 +644,100 @@ def test_every_scored_agent_has_a_korean_name(tmp_path):
     from tradingagents.backtest import _AGENT_NAMES
 
     assert set(_AGENT_NAMES) == set(AGENT_REPORT_FILES)
+
+
+# --- the scores split by market regime (#232) ---------------------------------
+
+def _regimes(mapping, calls=None):
+    def regimes(dates):
+        if calls is not None:
+            calls.append(dates)
+        return {date: mapping.get(date) for date in dates}
+    return regimes
+
+
+@pytest.mark.unit
+def test_final_ratings_are_scored_within_each_regime(tmp_path):
+    log = _log_with(tmp_path, [
+        ("005930", "2026-01-05", "Rating: Buy\n\nx", (0.10, 0.04)),
+        ("005930", "2026-01-12", "Rating: Buy\n\nx", (-0.02, -0.02)),
+        ("005930", "2026-03-02", "Rating: Buy\n\nx", (-0.05, -0.03)),
+        ("005930", "2026-04-06", "Rating: Buy\n\nx", (0.01, 0.01)),
+    ])
+
+    summary = summarize(log, regimes=_regimes({
+        "2026-01-05": "above", "2026-01-12": "above", "2026-03-02": "below"}))
+
+    above, below = summary.by_regime["above"], summary.by_regime["below"]
+    assert above.count == 2 and above.by_rating["Buy"].hit_rate == 0.5
+    assert below.count == 1 and below.by_rating["Buy"].hit_rate == 0.0
+    assert summary.regime_unknown == 1          # 2026-04-06: 국면을 판정하지 못함
+    assert summary.by_rating["Buy"].count == 4  # 전체 채점은 그대로
+
+
+@pytest.mark.unit
+def test_agent_ratings_are_scored_within_each_regime(tmp_path):
+    log = _log_with(tmp_path, [
+        ("005930", "2026-11-03", DECISION, (0.05, 0.01)),
+        ("005930", "2026-11-10", DECISION, (0.05, -0.01)),
+    ])
+    _report(tmp_path, "005930_20261103_150000", "2026-11-03", {"1_analysts/market.md": "- 등급: 매수\n"})
+    _report(tmp_path, "005930_20261110_150000", "2026-11-10", {"1_analysts/market.md": "- 등급: 매도\n"})
+
+    summary = summarize(log, regimes=_regimes({"2026-11-03": "above", "2026-11-10": "below"}))
+
+    assert list(summary.by_regime["above"].by_agent["market"]) == ["Buy"]
+    assert summary.by_regime["below"].by_agent["market"]["Sell"].hit_rate == 1.0
+
+
+@pytest.mark.unit
+def test_only_settled_dates_are_looked_up(tmp_path):
+    log = _log_with(tmp_path, [
+        ("005930", "2026-01-05", DECISION, (0.10, 0.04)),
+        ("005930", "2026-01-12", DECISION, None),
+    ])
+    calls = []
+
+    summarize(log, regimes=_regimes({}, calls))
+
+    assert calls == [["2026-01-05"]]
+
+
+@pytest.mark.unit
+def test_a_failed_regime_lookup_is_shown_and_the_rest_of_the_summary_stays(tmp_path):
+    log = _log_with(tmp_path, [("005930", "2026-01-05", DECISION, (0.10, 0.04))])
+
+    def regimes(dates):
+        raise RuntimeError("KRX 로그인 실패")
+
+    summary = summarize(log, regimes=regimes)
+    text = summary.render()
+
+    assert summary.by_rating["Buy"].count == 1
+    assert "KOSPI 지수를 조회하지 못해 국면별로 나누지 못했습니다: KRX 로그인 실패" in text
+
+
+@pytest.mark.unit
+def test_the_regime_table_reads_in_korean_with_the_same_sample_floor(tmp_path):
+    from tradingagents.backtest import MIN_AGENT_SAMPLES, BacktestSummary, RegimeScores
+
+    summary = BacktestSummary(resolved=0, pending=0, by_rating={}, holding="5 trading days", by_regime={
+        "above": RegimeScores(count=MIN_AGENT_SAMPLES, by_rating={"Buy": _score_of(MIN_AGENT_SAMPLES, 0.6, 0.012)},
+                              by_agent={"market": {"Sell": _score_of(3, 1.0, -0.05)}}),
+        "below": RegimeScores(count=2, by_rating={"Buy": _score_of(2, 0.0, -0.03)}, by_agent={}),
+    }, regime_unknown=1)
+
+    text = summary.render()
+
+    assert "시장 국면별 적중률 — 분석일 KOSPI 종가가 200일선 위·아래" in text
+    assert (f"- 200일선 위: 정산 {MIN_AGENT_SAMPLES}건\n  - 최종 등급\n"
+            f"    - 매수: n={MIN_AGENT_SAMPLES}, 적중 60%, 평균 알파 +1.20%\n"
+            "  - 시장 분석가\n    - 매도: n=3, 표본 부족") in text
+    assert "- 200일선 아래: 정산 2건\n  - 최종 등급\n    - 매수: n=2, 표본 부족" in text
+    assert "- 판정 불가 (지수 데이터 부족): 정산 1건" in text
+
+
+@pytest.mark.unit
+def test_without_a_regime_lookup_there_is_no_regime_table(tmp_path):
+    text = summarize(_log_with(tmp_path, [("005930", "2026-01-05", DECISION, (0.1, 0.05))])).render()
+    assert "시장 국면" not in text

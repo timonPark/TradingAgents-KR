@@ -7,6 +7,7 @@ from cli.models import AnalystType, AssetType
 from cli.prompts import filter_analysts_for_asset_type, parse_analysts
 from cli.run import run_analysis
 from tradingagents.backtest import iter_grid, run_backtest, summarize
+from tradingagents.dataflows.market_regime import trend_by_date
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.portfolio import load_portfolio
 
@@ -146,7 +147,7 @@ def backtest(
     except Exception as exc:  # a missing key or an unknown analyst is a setup error
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from None
-    console.print(summarize(result).render())
+    console.print(summarize(result, regimes=trend_by_date).render())
     console.print(f"\n{result.cells_run}개 셀 실행, {result.skipped}개 건너뜀. 로그: {result.log_path}")
     console.print(f"이 sweep 을 이어서 실행하거나 settle 하려면: --run-id {result.run_id}")
     for ticker, date, reason in result.failures:
