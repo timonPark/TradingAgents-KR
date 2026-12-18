@@ -34,6 +34,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - type: `feat` (기능), `fix` (버그), `refactor` (리팩터), `test` (테스트만), `docs` (문서), `chore` (설정)
   - 예: `feat/42-claude-code-adapter`, `refactor/51-remove-provider-registry`
 - 작업 완료 후 `commit → push → PR` 순서로 진행하고 **머지는 사용자 승인을 기다립니다.**
+- 머지 전에 `gh pr checks <n> --watch` 로 CI 통과를 확인합니다. main 브랜치 보호가 CI 통과 전 머지를 거부합니다 (#280).
 - PR 설명 템플릿:
   - `Closes #N` (상위 이슈 번호)
   - 변경 요약
