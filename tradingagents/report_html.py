@@ -25,6 +25,7 @@ from tradingagents.charts import (
     render_charts_html,
     verdict_flow_chart,
 )
+from tradingagents.report_checks import WARNING_HEADING, WARNING_NOTE
 from tradingagents.reporting import analyst_names
 
 # Rating direction (rating_direction) → tone, so the page can show which way the call leans.
@@ -491,8 +492,11 @@ def _run_details(final_state: dict, settings: dict | None) -> list[tuple[str, st
     return details
 
 
-def render_report(ticker: str, final_state: dict, settings: dict | None, parts) -> str:
-    """The report page: title and rating, what produced the run, contents, sections."""
+def render_report(ticker: str, final_state: dict, settings: dict | None, parts, warnings=()) -> str:
+    """The report page: title and rating, what produced the run, contents, sections.
+
+    ``warnings`` (``report_checks``, #230) adds a last section listing them.
+    """
     md = _markdown()
     rating = run_rating(final_state) if final_state.get("final_trade_decision") else ""
     tone = _DIRECTION_TONE.get(rating_direction(rating), "review")
@@ -528,6 +532,13 @@ def render_report(ticker: str, final_state: dict, settings: dict | None, parts) 
             if f"{_folder}/{_filename}" == report_file("news"):
                 body.append(render_charts_html(build_macro_charts(final_state.get("macro_data")), "거시 지표 차트"))
         body.append("</section>")
+
+    if warnings:
+        contents.append(f'<li><a href="#s-checks"><span class="num">·</span> '
+                        f'<span class="label">{escape(WARNING_HEADING)}</span></a></li>')
+        items = "".join(f"<li>{escape(w)}</li>" for w in warnings)
+        body.append(f'<section id="s-checks"><h2>{escape(WARNING_HEADING)}</h2>'
+                    f"<p>{escape(WARNING_NOTE)}</p><ul>{items}</ul></section>")
 
     glance = [c for c in (verdict_flow_chart(build_verdict_flow(final_state)),
                           build_price_levels(final_state)) if c]
