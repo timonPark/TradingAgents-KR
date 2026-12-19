@@ -17,6 +17,13 @@ KRX 는 투자자별 거래실적 조회에 로그인을 요구한다. 로그인
 - 네트워크 오류는 인증 거부가 아니므로 기억하지 않는다 (다음 호출에서 재시도).
 - 비밀번호·쿠키는 로그/예외 메시지에 넣지 않는다.
 
+### IP 차단 감지 (#285)
+- KRX 는 자동화 대량 조회를 탐지하면 IP 를 약 1일 차단하고, 모든 요청을
+  ``blockError`` 안내 페이지로 리다이렉트한다 (2026-12-19 실제 발생).
+- 로그인·조회 응답이 그 페이지로 넘어가면 ``KrxBlockedError`` 를 던지고 프로세스 안에
+  기억한다. 이후 ``get_session()`` 은 네트워크 요청 없이 같은 오류를 던진다 —
+  차단 중 계속 요청하면 재탐지로 차단이 다시 걸릴 수 있다.
+
 ### pykrx 연결
 pykrx 1.0.x 의 ``webio`` 는 모듈 전역 ``requests`` 를 직접 호출한다.
 ``authenticated_pykrx()`` 가 그 전역을 로그인 세션에 위임하는 shim 으로 바꿔 끼우고
@@ -51,6 +58,8 @@ REQUEST_TIMEOUT = 20
 SESSION_TTL = 3600  # 초 — KRX 세션 유효 시간 (pykrx 1.2.x 와 동일)
 REFRESH_BUFFER = 300  # 만료 5분 전부터는 새로 로그인
 
+BLOCK_MARKER = "blockError"  # 차단 안내 페이지 경로 (예: /comm/error/blockError_01.jsp)
+
 _ENV_ID = "KRX_ID"
 _ENV_PW = "KRX_PW"
 
@@ -63,20 +72,32 @@ class KrxLoginError(VendorUnavailableError):
         self.code = code
 
 
+class KrxBlockedError(VendorUnavailableError):
+    """KRX 가 이 IP 를 차단함 (응답이 차단 안내 페이지로 리다이렉트됨)."""
+
+    def __init__(self):
+        super().__init__(
+            "KRX 가 이 IP 를 차단했습니다 (자동화 대량 조회 탐지, 약 1일 접속 제한). "
+            "이 실행에서는 KRX 조회를 더 하지 않습니다. 차단이 풀린 뒤 다시 실행하세요."
+        )
+
+
 _lock = threading.RLock()          # 세션 생성/조회
 _patch_lock = threading.RLock()    # pykrx webio 전역 교체 직렬화
 _session: requests.Session | None = None
 _expires_at: float = 0.0
 _rejected: KrxLoginError | None = None  # 자격증명 거부 결과 — 재시도하지 않는다
+_blocked: KrxBlockedError | None = None  # IP 차단 결과 — 이 프로세스에서는 요청하지 않는다
 
 
 def reset() -> None:
     """프로세스 안의 세션·거부 기록을 지운다 (테스트용)."""
-    global _session, _expires_at, _rejected
+    global _session, _expires_at, _rejected, _blocked
     with _lock:
         _session = None
         _expires_at = 0.0
         _rejected = None
+        _blocked = None
 
 
 def get_credentials() -> tuple[str, str]:
@@ -91,9 +112,23 @@ def get_credentials() -> tuple[str, str]:
     return login_id, login_pw
 
 
+def _check_blocked(resp: requests.Response) -> requests.Response:
+    """응답이 차단 안내 페이지로 넘어갔으면 차단을 기억하고 ``KrxBlockedError``."""
+    global _blocked
+    url = getattr(resp, "url", "")
+    if isinstance(url, str) and BLOCK_MARKER in url:
+        with _lock:
+            _blocked = _blocked or KrxBlockedError()
+            logger.warning("KRX IP 차단 감지 (%s) — 이 프로세스에서는 KRX 요청을 하지 않음", url)
+            raise _blocked
+    return resp
+
+
 def _post_login(session: requests.Session, payload: dict[str, str]) -> dict:
     headers = {"User-Agent": USER_AGENT, "Referer": LOGIN_PAGE}
-    resp = session.post(LOGIN_URL, data=payload, headers=headers, timeout=REQUEST_TIMEOUT)
+    resp = _check_blocked(
+        session.post(LOGIN_URL, data=payload, headers=headers, timeout=REQUEST_TIMEOUT)
+    )
     try:
         data = resp.json()
     except ValueError:
@@ -108,12 +143,14 @@ def _login(login_id: str, login_pw: str) -> requests.Session:
     """
     session = requests.Session()
     try:
-        session.get(LOGIN_PAGE, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
-        session.get(
+        _check_blocked(
+            session.get(LOGIN_PAGE, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT)
+        )
+        _check_blocked(session.get(
             LOGIN_JSP,
             headers={"User-Agent": USER_AGENT, "Referer": LOGIN_PAGE},
             timeout=REQUEST_TIMEOUT,
-        )
+        ))
         payload = {
             "mbrNm": "", "telNo": "", "di": "", "certType": "",
             "mbrId": login_id, "pw": login_pw,
@@ -124,6 +161,9 @@ def _login(login_id: str, login_pw: str) -> requests.Session:
             payload["skipDup"] = "Y"
             data = _post_login(session, payload)
             code = str(data.get("_error_code", ""))
+    except KrxBlockedError:
+        session.close()
+        raise
     except requests.RequestException as exc:
         # 예외 메시지에 URL 만 담기고 자격증명은 담기지 않는다. 체인은 끊는다.
         session.close()
@@ -141,9 +181,12 @@ def get_session() -> requests.Session:
     Raises:
         VendorNotConfiguredError: ``KRX_ID``/``KRX_PW`` 없음
         KrxLoginError: 로그인 실패. 자격증명 거부는 이후 호출에서 재시도하지 않는다.
+        KrxBlockedError: KRX 가 IP 를 차단함. 이후 호출도 네트워크 없이 바로 실패한다.
     """
     global _session, _expires_at, _rejected
     with _lock:
+        if _blocked is not None:
+            raise _blocked
         if _rejected is not None:
             raise _rejected
         if _session is not None and time.time() < _expires_at - REFRESH_BUFFER:
@@ -178,11 +221,15 @@ def _shim(session: requests.Session) -> types.SimpleNamespace:
 
     def get(url, headers=None, params=None, **kwargs):
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
-        return session.get(_https(url), headers=_merged(headers), params=params, **kwargs)
+        return _check_blocked(
+            session.get(_https(url), headers=_merged(headers), params=params, **kwargs)
+        )
 
     def post(url, headers=None, data=None, **kwargs):
         kwargs.setdefault("timeout", REQUEST_TIMEOUT)
-        return session.post(_https(url), headers=_merged(headers), data=data, **kwargs)
+        return _check_blocked(
+            session.post(_https(url), headers=_merged(headers), data=data, **kwargs)
+        )
 
     return types.SimpleNamespace(get=get, post=post)
 
