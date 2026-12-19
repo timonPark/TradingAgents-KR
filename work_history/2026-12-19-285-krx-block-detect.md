@@ -1,7 +1,7 @@
 # [#285] KRX 차단 리다이렉트 감지 후 프로세스 안 KRX 호출 중단
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/285 (에픽 #284)
-- PR: (작성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/286
 - 브랜치: fix/285-krx-block-detect
 - 작업 기간: 2026-12-19 ~ 2026-12-19
 
