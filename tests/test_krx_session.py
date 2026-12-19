@@ -258,6 +258,61 @@ def test_shim_upgrades_http_to_https(creds):
     assert fake.get.call_args.args[0].startswith("https://data.krx.co.kr/")
 
 
+# ---------- IP 차단 감지 (#285) ----------
+
+BLOCK_URL = "https://data.krx.co.kr/comm/error/blockError_01.jsp"
+
+
+def _blocked_resp():
+    resp = MagicMock()
+    resp.url = BLOCK_URL
+    resp.json.side_effect = ValueError("html")
+    return resp
+
+
+@pytest.mark.unit
+def test_block_redirect_on_login_raises_and_later_calls_skip_network(creds):
+    fake = MagicMock(name="session")
+    fake.get.return_value = _blocked_resp()
+    with patch(SESSION_CLS, return_value=fake) as cls:
+        with pytest.raises(krx_session.KrxBlockedError, match="차단"):
+            krx_session.get_session()
+        with pytest.raises(krx_session.KrxBlockedError):
+            krx_session.get_session()
+    assert cls.call_count == 1          # 두 번째는 세션도 만들지 않는다
+    assert fake.get.call_count == 1     # 첫 GET 에서 멈춘다
+    fake.post.assert_not_called()
+
+
+@pytest.mark.unit
+def test_block_redirect_on_pykrx_request_raises_and_later_calls_skip_network(creds):
+    from pykrx.website.comm import webio
+
+    login_resp = MagicMock()
+    login_resp.json.return_value = {"_error_code": "CD001"}
+    fake = _fake_session("CD001")
+    fake.post.side_effect = [login_resp, _blocked_resp()]
+
+    class _Req(webio.Post):
+        @property
+        def url(self):
+            return "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
+
+    with patch(SESSION_CLS, return_value=fake):
+        with krx_session.authenticated_pykrx(), pytest.raises(krx_session.KrxBlockedError):
+            _Req().read(bld="x")
+        with pytest.raises(krx_session.KrxBlockedError), krx_session.authenticated_pykrx():
+            pass
+    assert fake.post.call_count == 2    # 로그인 1 + 조회 1, 차단 뒤 추가 요청 없음
+
+
+@pytest.mark.unit
+def test_blocked_error_is_vendor_unavailable_with_korean_notice():
+    exc = krx_session.KrxBlockedError()
+    assert isinstance(exc, VendorUnavailableError)
+    assert "IP" in str(exc) and "1일" in str(exc)
+
+
 # ============================================================================
 # Integration — 실제 KRX 로그인. KRX_ID/KRX_PW 필요. CI 는 skip.
 #   로컬: ``pytest tests/test_krx_session.py -m integration``

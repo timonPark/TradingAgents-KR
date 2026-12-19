@@ -346,3 +346,19 @@ def test_investor_failure_text_uses_the_krx_query_diagnosis():
         result = pykrx.get_investor_net_purchases("005930", "2026-11-04")
     assert "KRX: KeyError: '거래대금'. 형식 진단;" in result
     assert "No market data" not in result
+
+
+@pytest.mark.unit
+def test_krx_query_failure_message_carries_block_notice():
+    """#285: 조회 중 KRX 차단이 나면 실패 문구에 차단 안내가 실린다."""
+    from contextlib import nullcontext
+
+    from tradingagents.dataflows.vendors.krx_session import KrxBlockedError
+
+    def _fetch(*_args):
+        raise KrxBlockedError()
+
+    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext), \
+            pytest.raises(NoMarketDataError, match="차단"):
+        pykrx.krx_query(_fetch, subject="005930")
+
