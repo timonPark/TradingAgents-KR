@@ -21,6 +21,8 @@
 | 네이버 뉴스 · 투자자 · API Hub | `tradingagents/dataflows/vendors/naver_*.py` | `NAVER_API_HUB_CLIENT_ID`, `NAVER_API_HUB_CLIENT_SECRET` |
 | FinanceDataReader (종목 검색) | `tradingagents/dataflows/krx_symbol_search.py` | 없음 |
 
+- KRX 는 자동화 대량 조회를 이용약관 위반으로 보고 IP 를 1일 차단한다 (2026-12-19, 약 3분에 300회 호출 후). 차단되면 KRX 를 쓰는 모든 조회가 멈추고 `KrxBlockedError` 가 난다 (#285).
+
 - `.env` 의 사용자 계정은 **읽기 조회에만** 씁니다. 계정 설정을 바꾸거나 무언가를 보내는 호출은 하지 않습니다.
 - `claude` 호출은 Max 플랜 쿼터를 씁니다. 전체 분석 그래프보다 바뀐 노드나 프롬프트만 돌려 보는 좁은 확인을 우선합니다. `claude` 를 직접 돌릴 때는 CLAUDE.md §4.5 의 플래그를 씁니다.
 - 자격증명이 없어 돌릴 수 없으면, 무엇이 없는지 사용자에게 알리고 PR 확인 때 실제 확인을 요청합니다.
