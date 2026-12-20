@@ -1,7 +1,7 @@
 # [#291] 실행 입구 뒤 생애 메서드를 그래프 안쪽으로
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/291 (에픽 #290)
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/293
 - 브랜치: refactor/291-hide-run-lifecycle
 - 작업 기간: 2026-12-20 ~ 2026-12-20
 
