@@ -121,35 +121,9 @@ def test_the_cli_says_when_a_run_produced_no_usable_rating(monkeypatch, tmp_path
     printed = []
 
     class _Graph(CliRunMixin):
-        graph = propagator = None
-
-        def create_run_state(self, *a, **k):
-            return {"messages": []}
-
-        def record_decision(self, *a, **k):
-            pass
-
-        def get_graph_args(self, callbacks=None):
-            return {}
-
-        def begin_checkpoint(self, *a, **k):
-            return None
-
-        def checkpoint_input(self, state):
-            return state
-
-        def clear_checkpoint_on_success(self, *a, **k):
-            pass
-
-        def end_checkpoint(self):
-            pass
-
-        def stream_run(self, *a, **k):
-            yield [], {"messages": [], "final_trade_decision": REFUSAL, "final_rating": RATING_REVIEW}
+        steps = (([], {"messages": [], "final_trade_decision": REFUSAL, "final_rating": RATING_REVIEW}),)
 
     fake = _Graph()
-    fake.graph = fake
-    fake.propagator = fake
     monkeypatch.setattr(cli_run, "TradingAgentsGraph", lambda *a, **k: fake.built(**k))
     monkeypatch.setattr(cli_run, "create_layout", lambda: None)
     monkeypatch.setattr(cli_run, "update_display", lambda *a, **k: None)

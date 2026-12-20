@@ -56,7 +56,7 @@ def test_node_complete_event_carries_content_in_debug_mode(tmp_path) -> None:
     graph.resolve_instrument_context = lambda t, a="stock", d=None: ""
     graph._memory_as_of = lambda d: None
     graph._log_state = lambda *a, **k: None
-    graph.clear_checkpoint_on_success = lambda *a, **k: None
+    graph._clear_checkpoint_on_success = lambda *a, **k: None
     graph._resuming = False
     graph.debug = True
     events: list[dict] = []

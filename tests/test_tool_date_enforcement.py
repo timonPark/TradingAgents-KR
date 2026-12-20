@@ -192,7 +192,7 @@ def test_propagate_rejects_a_non_canonical_date(bad):
     with pytest.raises(ValueError, match="YYYY-MM-DD"):
         object.__new__(TradingAgentsGraph).propagate("AAPL", bad)
     with pytest.raises(ValueError, match="YYYY-MM-DD"):  # the CLI starts a run here
-        object.__new__(TradingAgentsGraph).create_run_state("AAPL", bad)
+        object.__new__(TradingAgentsGraph)._create_run_state("AAPL", bad)
 
 
 @pytest.mark.unit

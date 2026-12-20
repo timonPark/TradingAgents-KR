@@ -126,9 +126,9 @@ def _bare_graph(tmp_path):
 @pytest.mark.unit
 def test_create_run_state_renders_the_portfolio_once(tmp_path):
     graph = _bare_graph(tmp_path)
-    state = graph.create_run_state("AAPL", "2026-08-14", portfolio=PortfolioContext.model_validate(HOLDING))
+    state = graph._create_run_state("AAPL", "2026-08-14", portfolio=PortfolioContext.model_validate(HOLDING))
     assert "120" in state["portfolio_context"]
-    assert graph.create_run_state("AAPL", "2026-08-14")["portfolio_context"] == ""
+    assert graph._create_run_state("AAPL", "2026-08-14")["portfolio_context"] == ""
 
 
 @pytest.mark.unit
@@ -209,7 +209,7 @@ def test_completed_run_clears_the_checkpoint_it_wrote(tmp_path, monkeypatch):
     graph.graph = type("G", (), {"invoke": lambda self, i, **k: {"final_trade_decision": "Rating: Hold\n\nx", "final_rating": "Hold"}})()
     book = PortfolioContext.model_validate(HOLDING)
 
-    written = graph._run_signature("stock", book)  # what begin_checkpoint keys on
+    written = graph._run_signature("stock", book)  # what _begin_checkpoint keys on
     cleared = []
     monkeypatch.setattr(tg, "clear_checkpoint", lambda d, t, dt, signature: cleared.append(signature))
 

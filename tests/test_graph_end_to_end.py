@@ -226,7 +226,7 @@ def test_each_report_streams_as_soon_as_its_analyst_files_it(tmp_path, monkeypat
     graph = _graph(tmp_path, monkeypatch, ScriptedModel())
     reports = ("market_report", "sentiment_report", "news_report", "fundamentals_report")
 
-    first = next(state for _, state in graph.stream_run(graph.create_run_state("NVDA", TRADE_DATE),
+    first = next(state for _, state in graph._stream_run(graph._create_run_state("NVDA", TRADE_DATE),
                                                         **graph.propagator.get_graph_args())
                  if state and any(state.get(k) for k in reports))
 
@@ -246,7 +246,7 @@ def test_a_streamed_run_reads_its_own_graph_config(tmp_path, monkeypatch, offlin
                         lambda *a, **k: seen.append(get_config()["output_language"]) or "prices")
 
     between = [get_config()["output_language"]
-               for _ in graph.stream_run(graph.create_run_state("NVDA", TRADE_DATE), **graph.propagator.get_graph_args())]
+               for _ in graph._stream_run(graph._create_run_state("NVDA", TRADE_DATE), **graph.propagator.get_graph_args())]
 
     assert seen and set(seen) == {"French"}
     assert set(between) == {"German"}
@@ -335,7 +335,7 @@ def test_a_streamed_run_fetches_ticker_news_once(tmp_path, monkeypatch, offline)
     graph = _graph(tmp_path, monkeypatch, ScriptedModel(structured=True))
     init = graph.propagator.create_initial_state("NVDA", TRADE_DATE)
 
-    for _ in graph.stream_run(init, **graph.propagator.get_graph_args()):
+    for _ in graph._stream_run(init, **graph.propagator.get_graph_args()):
         pass
 
     assert len(calls) == 1
