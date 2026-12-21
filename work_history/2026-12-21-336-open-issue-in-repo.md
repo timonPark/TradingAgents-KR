@@ -1,7 +1,7 @@
 # [#336] 27f. open-issue 인계 메모에 worktree 줄, 문제집 2건
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/336
-- PR: (작성 중)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/339
 - 브랜치: chore/336-open-issue-in-repo
 - 작업 기간: 2026-12-21
 
