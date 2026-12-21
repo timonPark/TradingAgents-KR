@@ -1,7 +1,7 @@
 # [#349] 호출 예산이 있는 vendor 는 HTTP 요청 수로 세기
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/349
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/350
 - 브랜치: docs/349-http-call-count
 - 작업 기간: 2026-12-22
 
