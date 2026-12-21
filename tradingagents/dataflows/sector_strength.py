@@ -119,7 +119,7 @@ def _sector_relative_strength(ticker: str, trade_date: str) -> str:
 
 
 def get_sector_relative_strength(ticker: str, trade_date: str) -> str:
-    """업종 상대강도 블록. 조회·계산이 실패하면 "조회 불가" 문구를 돌려준다.
+    """업종 상대강도 블록. 조회·계산이 실패하면 "조회 실패" 문구를 돌려준다.
 
     예외를 던지지 않는다: 시장 국면은 맥락일 뿐이라 이것 때문에 분석이 멈추면 안 된다.
     """
@@ -127,4 +127,4 @@ def get_sector_relative_strength(ticker: str, trade_date: str) -> str:
         return _sector_relative_strength(ticker, trade_date)
     except Exception as exc:  # noqa: BLE001 — DART·KRX 로그인·네트워크·응답 형식 실패 모두 분석을 멈추지 않는다
         logger.warning("%s 업종 상대강도 조회 실패: %s", ticker, exc)
-        return f"### 업종 상대강도\n\n[업종 상대강도 조회 불가: {exc}]"
+        return f"### 업종 상대강도\n\n[업종 상대강도 조회 실패: {exc}]"
