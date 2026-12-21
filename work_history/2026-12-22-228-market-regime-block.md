@@ -1,7 +1,7 @@
 # [#228] 17c. Market Analyst 사전조회에 시장 국면 블록 주입
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/228
-- PR: (작성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/351
 - 브랜치: feat/228-market-regime-block
 - 작업 기간: 2026-12-22
 
@@ -65,3 +65,6 @@
 - 블록 안 소제목이 `### KOSPI 지수 국면` 처럼 "### 시장 국면" 과 같은 수준이다. 모델 해석에는 문제가 없었지만(3회차) 원하면 후속에서 조정.
 
 ## 회고
+
+- 작업 환경 제안: `docs/workflow/real-check.md` 에 "분석가 노드 하나만 실제로 돌리는 법" 조각을 둔다. 초기 상태는 `propagation` 에서 가져오고, `python -c "$(cat 스크립트)" < /dev/null` 로 실행한다. 이번에 빈 messages 로 부른 탓에 실제 실행을 두 번 더 했다 (mistakes 23).
+- 제기하지 않음: 어댑터가 빈 `-p` 를 막지 않는 것. 정상 그래프 경로에선 생기지 않아 핸드오프에만 적음.
