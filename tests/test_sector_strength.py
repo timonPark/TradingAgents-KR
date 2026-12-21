@@ -205,7 +205,7 @@ def test_an_empty_classification_is_reported_as_empty(monkeypatch):
 
     text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
-    assert "[업종 상대강도 조회 불가: 2025-04-04 KOSPI 업종 분류가 비어 있음 (장 시작 전이거나 휴장)]" in text
+    assert "[업종 상대강도 조회 실패: 2025-04-04 KOSPI 업종 분류가 비어 있음 (장 시작 전이거나 휴장)]" in text
 
 
 @pytest.mark.unit
@@ -244,7 +244,7 @@ def test_missing_krx_credentials_are_reported_not_raised(monkeypatch):
 
     text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
-    assert "[업종 상대강도 조회 불가: KRX 로그인 자격증명이 없습니다]" in text
+    assert "[업종 상대강도 조회 실패: KRX 로그인 자격증명이 없습니다]" in text
 
 
 @pytest.mark.unit
@@ -261,7 +261,7 @@ def test_a_failed_index_query_is_reported_not_raised(monkeypatch):
 
     text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
-    assert "[업종 상대강도 조회 불가:" in text and "응답 없음" in text
+    assert "[업종 상대강도 조회 실패:" in text and "응답 없음" in text
 
 
 @pytest.mark.unit
@@ -272,7 +272,7 @@ def test_an_unknown_market_is_reported_without_krx_calls(monkeypatch):
 
     text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
-    assert "[업종 상대강도 조회 불가: 종목의 시장(KOSPI/KOSDAQ)을 알 수 없음]" in text
+    assert "[업종 상대강도 조회 실패: 종목의 시장(KOSPI/KOSDAQ)을 알 수 없음]" in text
     assert load.call_count == 0
 
 
@@ -283,4 +283,4 @@ def test_a_ticker_missing_from_the_classification_is_reported(monkeypatch):
 
     text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
-    assert "[업종 상대강도 조회 불가: 2025-04-04 KOSPI 업종 분류에 005930 없음]" in text
+    assert "[업종 상대강도 조회 실패: 2025-04-04 KOSPI 업종 분류에 005930 없음]" in text

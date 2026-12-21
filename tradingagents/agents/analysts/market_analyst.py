@@ -16,6 +16,8 @@ from tradingagents.agents.tools import (
     get_stock_data,
     get_verified_market_snapshot,
 )
+from tradingagents.dataflows.market_regime import get_index_regimes, get_market_breadth
+from tradingagents.dataflows.sector_strength import get_sector_relative_strength
 
 # 모든 기술적 지표를 선계산 — Claude Code 가 지표를 선택할 수 없으니 Python 이
 # 전량 계산해 프롬프트에 주입하고, LLM 은 보고서에서 어느 지표를 다룰지 선택.
@@ -34,6 +36,19 @@ _OHLCV_WINDOW_DAYS = 365
 def _ohlcv_start_date(trade_date: str) -> str:
     end = datetime.strptime(trade_date, "%Y-%m-%d").date()
     return (end - timedelta(days=_OHLCV_WINDOW_DAYS)).strftime("%Y-%m-%d")
+
+
+def _prefetch_market_regime(ticker: str, trade_date: str) -> str:
+    """시장 국면 블록 (#228, 에픽 #221): KOSPI·KOSDAQ 지수 국면, 시장 폭, 업종 상대강도.
+
+    세 함수 모두 예외를 던지지 않고 실패한 항목만 "조회 실패" 문구로 대신한다. KRX 호출은
+    지수 국면 2 + 시장 폭 2 + 업종 상대강도 3 = 7회 (예산 8회, 2026-12-19 IP 차단 뒤 결정).
+    """
+    return "\n\n".join([
+        get_index_regimes(trade_date),
+        get_market_breadth(trade_date),
+        get_sector_relative_strength(ticker, trade_date),
+    ])
 
 
 def _prefetch_market_data(ticker: str, trade_date: str) -> dict[str, str]:
@@ -81,6 +96,7 @@ def _prefetch_market_data(ticker: str, trade_date: str) -> dict[str, str]:
         "indicators": indicators,
         "snapshot": snapshot,
         "investor_flow": investor_flow,
+        "market_regime": _prefetch_market_regime(ticker, trade_date),
     }
 
 
@@ -95,7 +111,9 @@ def _render_prefetched(data: dict[str, str]) -> str:
         "### 검증 시장 스냅샷 (정확한 값의 원천)\n"
         f"{data['snapshot']}\n\n"
         "### 투자자별 수급 (최근 5거래일 순매수 — KRX 전용 선행 지표)\n"
-        f"{data['investor_flow']}\n"
+        f"{data['investor_flow']}\n\n"
+        "### 시장 국면 (시장 전체 맥락 — 종목 판단의 배경으로만)\n"
+        f"{data['market_regime']}\n"
     )
 
 
@@ -138,6 +156,10 @@ MACD 계열:
 
 KRX 투자자 수급:
 - 투자자별 순매수 — 외국인·기관·개인의 최근 5거래일 순매수. KRX 가격 변동의 **선행 지표**. 외국인 매도 지속은 가격 하락을, 기관 매수 유입은 반등을 선행하는 경우가 많음. 수급 섹션을 추세·모멘텀 지표와 함께 해석하세요. **수급 섹션이 `[KRX 수급 조회 실패 ...]` 이면 수급 데이터가 없는 것입니다** — 수급을 추정하거나 "개인 매수" 같은 주체 판단을 하지 말고, 보고서에 "수급 조회 실패" 를 명시하며 수급에 기댄 결론의 신뢰도를 낮추세요.
+
+시장 국면 (KOSPI·KOSDAQ 지수 국면, 시장 폭, 업종 상대강도):
+- 종목 분석의 **배경 맥락**으로만 쓰세요. 지수가 200일선 아래이거나 분산일이 쌓였다고 해서 종목 결론을 기계적으로 바꾸지 말고, 종목 자체의 추세·수급과 같은 방향인지 어긋나는지를 짚으세요. 업종 상대강도는 종목이 업종 안에서 강한지 약한지를 보여 줍니다.
+- 시장 국면 항목이 `[... 조회 실패: ...]` 이면 그 항목은 데이터가 없는 것입니다 — 추정하지 말고 보고서에 "조회 실패" 를 적으세요. "데이터 부족", "매칭 업종 지수 없음" 도 값이 없다는 뜻이니 그 값을 지어내지 마세요.
 
 **KRX 특유 리스크 (가격 분석 시 반드시 고려):**
 - **상·하한가 ±30% 제한**: KRX 종목은 전일 종가 대비 ±30% 를 넘지 못합니다. +30% 상한가·-30% 하한가는 추가 모멘텀이 익일로 이연된다는 뜻 — 당일 종가로는 모멘텀의 **진짜 강도**를 측정할 수 없습니다. 상한가/하한가 근접 바를 지지/저항 반등처럼 해석하지 말고, 다음 세션 갭·거래량 재개를 함께 보세요. ATR 과 Bollinger 밴드도 ±30% 벽에서는 포화되므로 극단값 해석에 주의.

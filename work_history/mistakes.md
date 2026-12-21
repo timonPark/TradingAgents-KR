@@ -186,3 +186,11 @@
 - 막는 규칙: `docs/workflow/real-check.md` "호출 예산이 있는 vendor 의 호출 수" (#349)
 
 - 22 막힘: docs/workflow/real-check.md "호출 예산이 있는 vendor 의 호출 수" (#349)
+
+## 23. 분석가 노드를 직접 부르는 확인 스크립트에 실제 그래프와 다른 초기 상태를 넣어 실제 실행을 두 번 더 했다
+
+- 상황: #228 실제 확인 (2026-12-22), Market Analyst 노드를 직접 부르는 확인 스크립트
+- 한 일: `messages: []` 로 노드를 불렀다. 실제 그래프는 `propagation.py:31` 에서 `[("human", 종목)]` 로 시작한다. 어댑터가 `claude -p ""` 를 보내자 claude 가 stdin(heredoc 스크립트)을 프롬프트로 읽어 리포트가 오염됐다. 처음엔 "어댑터가 stdin 을 물려받는 문제" 로 잘못 진단해 stdin 만 막고 재실행했다가 또 실패했다. KRX 요청이 약 13회 더 나갔다
+- 했어야 할 일: 노드를 직접 부를 때 초기 상태를 실제 그래프(`propagation.create_initial_state`)에서 가져오고, 실패하면 진단을 확정하기 전에 어댑터가 무엇을 넘기는지 먼저 읽는다
+- 출처: `work_history/2026-12-22-228-market-regime-block.md` 회고
+- 막는 규칙: 없음
