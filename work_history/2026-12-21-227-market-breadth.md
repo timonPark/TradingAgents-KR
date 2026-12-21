@@ -1,7 +1,7 @@
 # [#227] 시장 폭 계산 (상승·하락·보합 종목 수)
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/227
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/345
 - 브랜치: feat/227-market-breadth
 - 작업 기간: 2026-12-21
 
@@ -72,3 +72,4 @@
 | 멈춤 시각 | 이유 | 다시 시작 시각 |
 |---|---|---|
 | 22:51 | 계획·실제 확인 승인 대기 | 22:52 |
+| 23:02 | PR #345 올림, 사용자 지시 대기 | |
