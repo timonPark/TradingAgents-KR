@@ -194,3 +194,19 @@
 - 했어야 할 일: 노드를 직접 부를 때 초기 상태를 실제 그래프(`propagation.create_initial_state`)에서 가져오고, 실패하면 진단을 확정하기 전에 어댑터가 무엇을 넘기는지 먼저 읽는다
 - 출처: `work_history/2026-12-22-228-market-regime-block.md` 회고
 - 막는 규칙: 없음
+
+## 24. 모의를 공용 fixture 로 옮기며 호출 수 합계를 일부 모의만으로 세었다
+
+- 상황: #353 리팩터 (2026-12-22), 업종 상대강도 호출 수 테스트를 `krx_web` fixture 로 옮김
+- 한 일: fixture 가 웹 조회 층 5곳을 모의하는데 테스트는 예전대로 4곳만 더해 3회를 단언했다. 예전에는 모의하지 않은 `get_market_ohlcv_by_ticker` 요청이 `_no_network` 에 막혀 드러났지만, 이제는 MagicMock 이 조용히 받아 합계에서 빠진다. 코드 리뷰가 잡음
+- 했어야 할 일: 모의를 넓히면 그 모의를 세는 단언도 전체로 넓힌다 (`sum(m.call_count for m in krx_web.values())`)
+- 출처: `work_history/2026-12-22-353-krx-call-fixture.md` 검증 결과 (코드 리뷰 표)
+- 막는 규칙: `tests/conftest.py` `krx_web` docstring, `docs/workflow/real-check.md` "호출 수 테스트" (#353)
+
+## 25. worktree 를 만든 직후가 아니라 구현을 마친 뒤 work_history 파일을 만들었다
+
+- 상황: #353 리팩터 (2026-12-22)
+- 한 일: worktree 를 만들고 시작 전 테스트 수를 잰 뒤 구현과 누락 실험까지 마치고서야 기록 파일을 만들었다 (2번과 같은 실수)
+- 했어야 할 일: `docs/workflow/issue-start.md` 2단계대로 worktree 직후 기록 파일을 만든다
+- 출처: `work_history/2026-12-22-353-krx-call-fixture.md` 회고
+- 막는 규칙: CLAUDE.md §3, `docs/workflow/issue-start.md` 2단계 (있었는데 지키지 않음)
