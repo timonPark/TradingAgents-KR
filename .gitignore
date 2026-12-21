@@ -224,3 +224,7 @@ reports/
 
 # Per-issue git worktrees (docs/workflow/worktree.md)
 .claude/worktrees/
+
+# open-issue 인계 메모와 이슈 선후 관계 그림 (docs/workflow/parallel-issues.md)
+.claude/issue-briefs/
+.claude/issue-graphs/
