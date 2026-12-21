@@ -1,7 +1,7 @@
 # [#330] 실수 문제집에 거짓 보고·open-issue 미확인 추가
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/330 (에픽 #325)
-- PR: (올린 뒤 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/332
 - 브랜치: docs/330-mistakes-false-report
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
@@ -9,6 +9,13 @@
 
 - 2026-12-21 13:27 이슈·에픽 읽음, 선행 없음 확인, worktree 만듦
 - 2026-12-21 13:29 계획 사용자 확인, `mistakes.md` 17·18 추가
+- 2026-12-21 13:29 PR #332 올림, 멈춤
+
+## 멈춤 표
+
+| 멈춤 시각 | 이유 | 다시 시작 시각 |
+|---|---|---|
+| 2026-12-21 13:29 | PR #332 올림, 리뷰·머지 승인 대기 | |
 
 ## 처리 시작 기록
 
