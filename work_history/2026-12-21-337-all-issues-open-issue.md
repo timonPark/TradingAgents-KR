@@ -1,7 +1,7 @@
 # [#337] 27g. 모든 이슈는 open-issue 로 넘긴다
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/337
-- PR: (발행 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/338
 - 브랜치: docs/337-all-issues-open-issue
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
