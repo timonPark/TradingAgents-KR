@@ -27,6 +27,7 @@ from __future__ import annotations
 import importlib.metadata
 import logging
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -206,9 +207,37 @@ def load_index_ohlcv(index_code: str, as_of_date: str, calendar_days: int = 400)
 
     from pykrx import stock
 
+    # name_display=False: 기본값은 지수 이름을 붙이려고 지수 목록을 4회(KRX·KOSPI·KOSDAQ·테마) 더 조회한다 (#233).
+    fetch = partial(stock.get_index_ohlcv_by_date, name_display=False)
     start_str = (as_of_dt - timedelta(days=calendar_days)).strftime("%Y%m%d")
-    return krx_query(stock.get_index_ohlcv_by_date, start_str, as_of_dt.strftime("%Y%m%d"), index_code,
+    return krx_query(fetch, start_str, as_of_dt.strftime("%Y%m%d"), index_code,
                      subject=index_code, as_of=as_of_date)
+
+
+# 지수 목록 조회의 시장 구분 코드. 지수 코드는 이 구분 앞자리(KOSPI 1, KOSDAQ 2) + 3자리.
+_INDEX_LIST_GROUPS = {"KOSPI": "02", "KOSDAQ": "03"}
+
+
+def load_index_names(market: str) -> dict[str, str]:
+    """``market`` (KOSPI/KOSDAQ) 지수 목록을 ``{지수 코드: 지수명}`` 으로. KRX 조회 1회 (#233).
+
+    pykrx ``get_index_ticker_list`` 는 네 시장 목록을 모두 받아(4회) 쓰지 않는다. 대신 pykrx 내부
+    클래스 ``pykrx.website.krx.market.core.전체지수기본정보`` 와 KRX 응답 열 이름(``IND_TP_CD``·
+    ``IDX_IND_CD``·``IDX_NM``)에 기대므로, pykrx 를 올리면 이 함수부터 확인한다 (pykrx 1.0.51 기준).
+    """
+    from pykrx.website.krx.market.core import 전체지수기본정보
+
+    raw = krx_query(전체지수기본정보().fetch, _INDEX_LIST_GROUPS[market], subject=f"{market} 지수 목록")
+    columns = zip(raw["IND_TP_CD"], raw["IDX_IND_CD"], raw["IDX_NM"], strict=True)
+    return {f"{group}{code}": name for group, code, name in columns}
+
+
+def load_sector_classifications(date: str, market: str) -> pd.DataFrame:
+    """``date`` (``YYYY-MM-DD``) 의 ``market`` 전종목 업종 분류 (종목코드 인덱스, ``업종명`` 열). KRX 조회 1회 (#233)."""
+    from pykrx import stock
+
+    return krx_query(stock.get_market_sector_classifications, date.replace("-", ""), market,
+                     subject=f"{market} 업종 분류")
 
 
 def get_closes(ticker: str, start_date: str, end_date: str) -> pd.Series:
