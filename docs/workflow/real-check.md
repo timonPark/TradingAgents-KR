@@ -23,6 +23,29 @@
 
 - KRX 는 자동화 대량 조회를 이용약관 위반으로 보고 IP 를 1일 차단한다 (2026-12-19, 약 3분에 300회 호출 후). 차단되면 KRX 를 쓰는 모든 조회가 멈추고 `KrxBlockedError` 가 난다 (#285).
 
+### 호출 예산이 있는 vendor 의 호출 수
+
+호출 예산이 정해진 vendor(지금은 KRX, 에픽 #221 "KRX 호출 예산")를 부르는 기능은 호출 수를 **HTTP 요청 수**로 셉니다. 라이브러리 공개 함수 하나가 안에서 요청을 더 보낼 수 있기 때문입니다. pykrx `get_index_ohlcv_by_date` 는 기본값으로 지수 목록을 4회 더 조회해, "2회" 로 기록된 #226 지수 국면이 실제로는 6회였습니다 (#233). 예산이 없는 vendor(DART·ECOS·네이버)는 세지 않아도 됩니다.
+
+- **실제 확인**: 실제로 돌릴 때 요청 수를 URL 별로 세어 `work_history/` "검증 결과" 에 남깁니다. 로그인 요청은 따로 적습니다.
+- **호출 수 테스트**: 라이브러리 공개 함수가 아니라 HTTP 에 가까운 층을 모의해 셉니다. pykrx 는 `pykrx.website.krx.*` 함수와 KRX 웹 조회 클래스(`pykrx.website.krx.market.core` 의 클래스)의 `fetch` 입니다. 라이브러리 안의 캐시(pykrx `IndexTicker` 싱글턴 등)는 테스트에서 비웁니다 (예: `tests/test_sector_strength.py` 호출 수 테스트).
+
+요청 수를 세는 조각 (확인 스크립트 맨 앞, 조회 코드를 import 하기 전에 둡니다):
+
+```python
+import collections, requests
+
+urls = collections.Counter()
+_request = requests.Session.request
+def _counting(self, method, url, *args, **kwargs):
+    urls[url.split("?")[0]] += 1
+    return _request(self, method, url, *args, **kwargs)
+requests.Session.request = _counting
+# ... 조회 실행 뒤
+for url, count in urls.items():
+    print(count, url)
+```
+
 - `.env` 의 사용자 계정은 **읽기 조회에만** 씁니다. 계정 설정을 바꾸거나 무언가를 보내는 호출은 하지 않습니다.
 - `claude` 호출은 Max 플랜 쿼터를 씁니다. 전체 분석 그래프보다 바뀐 노드나 프롬프트만 돌려 보는 좁은 확인을 우선합니다. `claude` 를 직접 돌릴 때는 CLAUDE.md §4.5 의 플래그를 씁니다.
 - 자격증명이 없어 돌릴 수 없으면, 무엇이 없는지 사용자에게 알리고 PR 확인 때 실제 확인을 요청합니다.
