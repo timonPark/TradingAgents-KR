@@ -38,11 +38,8 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 - **처리 시작.** 구현 전에 선행 이슈 확인 → 브레인스토밍 → 완료 조건별 검증 수단 점검 → 지난 기록 확인 → 계획과 과설계·부족·적당 판정을 하고 결과를 work_history 에 남깁니다. 절차: [`docs/workflow/issue-start.md`](docs/workflow/issue-start.md).
 - 작업 완료 후 `commit → push → PR` 순서로 진행하고 **머지는 사용자 승인을 기다립니다.**
 - 머지 전에 `gh pr checks <n> --watch` 로 CI 통과를, `gh pr view <n> --json mergeable` 로 `MERGEABLE` 을 확인합니다. main 브랜치 보호가 CI 통과 전 머지를 거부합니다 (#280). 머지는 `--squash`, 충돌은 rebase 가 아니라 `git merge origin/main` 으로 풀고 리뷰를 다시 요청합니다. 머지 뒤 worktree 와 작업 브랜치(로컬·원격)를 지웁니다.
-- PR 설명 템플릿:
-  - `Closes #N` (상위 이슈 번호)
-  - 변경 요약
-  - 테스트 수행 결과 (`pytest`, `ruff` 통과 여부)
-  - `code_artifact.md` 계획과 **달라진 지점이 있다면 이유**
+- PR 본문: 첫 줄 `Closes #<하위 이슈>` 로 하위 이슈만 닫고 에픽은 `에픽 #N` 으로 참조만 합니다. 이어서 `## 변경`(첫 줄은 화면 변화, 없으면 "화면 변화 없음") · `## 근거`(실제로 돌린 명령과 결과) · `## 지금 머지하면 생기는 위험`(§4.8 판단 근거 포함) · `code_artifact.md` 와 달라진 지점. 여러 이슈를 묶은 PR 은 close·fix·resolve 계열 키워드를 본문 어디에도(백틱 안도) 쓰지 않습니다. 양식: [`docs/workflow/commit-pr.md`](docs/workflow/commit-pr.md).
+- 웹 화면 확인용 리뷰 서버는 `scripts/review-server.sh start` / `stop` 으로만 켜고 끕니다 (프로세스를 이름·포트로 찾아 죽이지 않음). PR 을 보고할 때 화면이 바뀌었으면 무엇이 보이는지와 여는 URL 을, 아니면 "화면 변화 없음" 을 말합니다.
 - **PR 을 올리면 멈추고 사용자 지시를 기다립니다.** 같은 브랜치를 더 다듬지도 다음 이슈를 시작하지도 않습니다. 승인은 그 말이 가리킨 일 하나에만 해당하고, 다음 이슈는 따로 지시를 받습니다. 멈추는 곳 목록: [`docs/workflow/progress-log.md`](docs/workflow/progress-log.md).
 - 에픽의 마지막 하위 이슈 PR 이 머지되면 에픽 본문 체크리스트를 `- [x] #NN` 으로 갱신하고, 에픽 완료 조건을 하나씩 확인해 결과를 알립니다. 모두 채워졌으면 에픽을 닫고(`gh issue close`), 못 채운 조건이 있으면 열어 둡니다. 그 뒤, 또는 사용자가 `/structure` 를 부르면 구조 점검을 합니다: 코드 전체에서 깊게 만들 후보를 찾아 추천과 함께 보고하고, 코드는 고치지 않습니다. 고른 후보만 `refactor` 이슈로 등록합니다. 구조 점검에서 나온 에픽이면 점검 전에 그 점검 날짜를 알리고 지시를 기다립니다. 절차: [`docs/workflow/structure-review.md`](docs/workflow/structure-review.md).
 
@@ -103,7 +100,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 #### 4.2 커밋 규칙
 
 - **한 커밋 = 한 논리적 변경**. 리뷰 가능한 단위로 쪼갭니다.
-- 커밋 메시지는 한국어. 첫 줄 요약(50자 이내), 본문에 "왜" 기술.
+- 커밋 메시지는 한국어. 첫 줄 요약(50자 이내), 본문은 세 부분: 변경(코드를 안 읽어도 아는 말로, 화면 변화 없으면 "화면 변화 없음") · 근거(실제로 돌린 명령과 결과, 안 한 것은 "확인 안 함") · 지금 머지하면 생기는 위험(없으면 "없음" 과 이유). 기록 파일만 바꾸는 커밋은 제목만. 예시: [`docs/workflow/commit-pr.md`](docs/workflow/commit-pr.md).
 - `--no-verify`, `--no-gpg-sign`, `--amend` **금지** (사용자가 명시 요청한 경우 제외).
 - pre-commit 훅 실패 시 **원인을 수정하고 새 커밋**을 추가 — 훅 우회 시도 금지.
 - `.env`, 자격증명 파일, 대용량 바이너리 커밋 금지. `git add .` / `git add -A` 피하고 파일을 명시적으로 지정.
