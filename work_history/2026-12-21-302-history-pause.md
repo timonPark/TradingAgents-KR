@@ -1,7 +1,7 @@
 # [#302] 기록의 진행 이력·멈춤 표, 멈추는 곳, PR 올리면 멈춤
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/302 (에픽 #297)
-- PR: (올린 뒤 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/320
 - 브랜치: docs/302-history-pause
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
@@ -48,6 +48,8 @@ risk:low — ① 파급 범위: 이후 모든 세션이 PR 뒤 멈추는지와 �
 - 2026-12-21 11:40 이슈 #302·에픽 #297 읽음, worktree 만듦, `CLAUDE.md`·`docs/workflow/worktree.md` 읽음
 - 2026-12-21 11:40 `docs/workflow/progress-log.md` 작성, `CLAUDE.md` §2·§3 수정
 - 2026-12-21 11:41 완료 조건 grep 4개 확인, ruff·pytest 통과
+- 2026-12-21 11:42 PR #320 올림, 멈춤
 
 | 멈춤 시각 | 이유 | 다시 시작 시각 |
 |---|---|---|
+| 2026-12-21 11:42 | PR #320 올림, 리뷰·머지 승인 대기 | |
