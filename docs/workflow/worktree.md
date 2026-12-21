@@ -33,6 +33,17 @@ cd .claude/worktrees/{이슈 번호}-{slug}
   ../../../.venv/bin/python -c "import tradingagents; print(tradingagents.__file__)"
   ```
 
+  `-c` 로는 스크립트 파일 실행을 확인하지 못합니다. `-c` 가 worktree 경로를 찍어도 같은 셸에서 파일로 실행한 스크립트는 원래 폴더 코드를 부릅니다.
+
+- 확인 스크립트는 worktree 맨 위 폴더에서 stdin 으로 넘깁니다. **스크립트를 파일로 만들어 그 경로로 실행하지 않습니다.** 파이썬은 스크립트 파일이 있는 폴더를 import 경로 앞에 둡니다. 그런데 editable 설치는 원래 폴더를 가리킵니다. 그래서 worktree 밖(scratchpad 등)이든 worktree 의 하위 폴더든, 파일로 실행하면 원래 폴더 코드를 부릅니다. `-c` 와 stdin 은 현재 폴더를 앞에 두므로 worktree 코드를 부릅니다 (#347 에서 확인).
+
+  ```bash
+  ../../../.venv/bin/python - <<'EOF'
+  import tradingagents
+  print(tradingagents.__file__)
+  EOF
+  ```
+
 - 실제 확인에 `.env` 가 필요하면 원래 폴더의 것을 링크합니다: `ln -s ../../../.env .env` (gitignore 대상이라 커밋되지 않습니다).
 
 ## 머지 전
