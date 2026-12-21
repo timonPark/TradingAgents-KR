@@ -87,8 +87,9 @@
 1. 대상 저장소 확인: `gh repo view --json nameWithOwner`
 2. 없는 라벨 만들기: `task-N` 등.
 3. 에픽: `gh issue create --title "[Epic] Task N: <제목>" --label epic --label task-N --label <영역> --body-file <파일>`
-4. 하위 이슈를 선행 이슈부터: `gh issue create --title "[<Feat|Fix|Refactor|Docs|Chore|Test>] N<a>. <제목>" --label task-N --label <영역> --body-file <파일>`. 본문 첫 줄은 `상위 에픽: #<에픽 번호>`.
-5. 에픽 본문의 "하위 이슈" 에 `- [ ] #NN Na. <제목>` 체크리스트를 채운다 (`gh issue edit <에픽 번호> --body-file <파일>`). 선행 관계는 제목이나 체크리스트 줄에 `(#NN 선행)` 으로 적는다.
+4. 하위 이슈를 선행 이슈부터: `gh issue create --title "[<Feat|Fix|Refactor|Docs|Chore|Test>] N<a>. <제목>" --label task-N --label <영역> --parent <에픽 번호> [--blocked-by <선행 번호>,...] --body-file <파일>`. 본문 첫 줄은 `상위 에픽: #<에픽 번호>`. `--parent` 는 GitHub 하위 이슈로, `--blocked-by` 는 GitHub 이슈 의존 관계로 건다 (`gh` 2.94 에서 확인, #307).
+5. 에픽 본문의 "하위 이슈" 에 `- [ ] #NN Na. <제목>` 체크리스트를 채운다 (`gh issue edit <에픽 번호> --body-file <파일>`). 선행 관계는 체크리스트 줄과 하위 이슈 본문 `선행:` 줄에도 `(#NN 선행)` 으로 적는다.
+6. 걸린 관계를 읽어 확인한다: `gh issue view <번호> --json parent,blockedBy`. 이미 만든 이슈에 나중에 걸 때는 `gh issue edit <에픽 번호> --add-sub-issue <번호>,...`, `gh issue edit <번호> --add-blocked-by <선행 번호>` (풀 때는 `--remove-sub-issue`, `--remove-blocked-by`).
 
 ## 에픽 양식
 
@@ -108,6 +109,14 @@
 ## 결정 필요 (있을 때만)
 
 - 아직 정해지지 않은 것과 추천, 그리고 어느 하위 이슈에서 정하는지.
+
+## 놓치기 쉬운 경우
+
+1. 요청이 암시하지만 놓치기 쉬운 입력·실패 상황 (다섯 개까지). → 맡는 하위 이슈
+
+## 이러면 실패
+
+- 기술적으로 돌아가도 사용자에게는 실패인 것.
 
 ## 하위 이슈
 
@@ -136,6 +145,15 @@
 ## 완료 조건
 
 - [ ] 혼자 확인되고, 지금은 실패하는 조건
+
+## 입력과 출력
+
+- 입력: 앞 이슈가 만든 것 중 이 이슈가 쓰는 것 (이름과 형태)
+- 출력: 뒤 이슈가 기대는 것 (이름과 형태). 없으면 "없음"
+
+## 확인 방법
+
+코드를 읽지 않고 사용자가 확인하는 법: 어디서 무엇을 하면 무엇이 보이는지.
 
 ## 범위 밖
 
