@@ -5,7 +5,6 @@ pykrx / KRX / DART / 네이버는 호출하지 않는다. KRX 웹 조회 층을 
 
 from __future__ import annotations
 
-from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -96,34 +95,22 @@ def _tickers():
 
 
 @pytest.mark.unit
-def test_one_block_makes_seven_krx_requests_within_the_budget_of_eight(monkeypatch):
+def test_one_block_makes_seven_krx_requests_within_the_budget_of_eight(krx_web, monkeypatch):
     """지수 국면 2 + 시장 폭 2 + 업종 상대강도 3 (종목 일봉은 네이버). 예산 8회 (에픽 #221).
 
-    pykrx 공개 함수가 안에서 더 보내는 조회도 세도록 KRX 웹 조회 층을 모의하고, 지수 목록
-    캐시(`IndexTicker` 싱글턴)를 비운다 (docs/workflow/real-check.md 호출 수 테스트).
+    pykrx 공개 함수가 안에서 더 보내는 조회도 세도록 KRX 웹 조회 층을 모의한다 (``krx_web``).
     """
-    from pykrx.website.krx.market.ticker import IndexTicker
-
-    monkeypatch.setattr(IndexTicker, "_instance", None)
     monkeypatch.setattr(dart, "get_company_profile", lambda ticker: {"exchange": "KOSPI"})
-    krx = {
-        "index_ohlcv": MagicMock(return_value=_raw_ohlcv([100.0] * 70, start="2025-01-02")),
-        "tickers": MagicMock(return_value=_tickers()),
-        "classifications": MagicMock(return_value=pd.DataFrame(
-            {"종목명": ["삼성전자"], "업종명": ["전기·전자"], "종가": [1]},
-            index=pd.Index(["005930"], name="종목코드"))),
-        "index_list": MagicMock(return_value=pd.DataFrame(
-            {"IND_TP_CD": ["1"], "IDX_IND_CD": ["013"], "IDX_NM": ["전기·전자"]})),
-        "portfolio": MagicMock(),
-    }
+    krx = krx_web
+    krx["index_ohlcv"].return_value = _raw_ohlcv([100.0] * 70, start="2025-01-02")
+    krx["tickers"].return_value = _tickers()
+    krx["classifications"].return_value = pd.DataFrame(
+        {"종목명": ["삼성전자"], "업종명": ["전기·전자"], "종가": [1]},
+        index=pd.Index(["005930"], name="종목코드"))
+    krx["index_list"].return_value = pd.DataFrame(
+        {"IND_TP_CD": ["1"], "IDX_IND_CD": ["013"], "IDX_NM": ["전기·전자"]})
     stock_ohlcv = MagicMock(return_value=_raw_ohlcv([100.0] * 70))
-    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext), \
-            patch("pykrx.website.krx.get_index_ohlcv_by_date", krx["index_ohlcv"]), \
-            patch("pykrx.website.krx.get_market_ohlcv_by_ticker", krx["tickers"]), \
-            patch("pykrx.website.krx.get_market_sector_classifications", krx["classifications"]), \
-            patch("pykrx.website.krx.market.core.전체지수기본정보.fetch", krx["index_list"]), \
-            patch("pykrx.website.krx.get_index_portfolio_deposit_file", krx["portfolio"]), \
-            patch("pykrx.stock.get_market_ohlcv_by_date", stock_ohlcv):
+    with patch("pykrx.stock.get_market_ohlcv_by_date", stock_ohlcv):
         text = ma._prefetch_market_regime("005930", "2025-04-04")
 
     assert "조회 실패" not in text
