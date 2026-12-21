@@ -1,7 +1,7 @@
 # [#307] 등록 양식 보강과 GitHub 하위 이슈·의존 관계
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/307 (에픽 #297)
-- PR: (올린 뒤 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/323
 - 브랜치: docs/307-registration-template
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
@@ -14,9 +14,11 @@
 - 2026-12-21 13:11 계획: 1. registration.md 양식·발행 → 검증: grep 절 제목 / 2. issue-start.md 선행 확인 → 검증: jq 명령을 #307 에 돌려 오류 없음 / 3. result-report.md 출력 확인 → 검증: grep / 4. 에픽 관계 걸기 → 검증: gh issue view 읽기 / 5. ruff·pytest 전체. 판정: 적당 — 완료 조건 셋이 모두 계획 단계와 검증에 대응하고 요구 밖 기능 없음
 - 2026-12-21 13:12 `gh issue edit 297 --add-sub-issue 307,309` 실행, 읽어 확인
 - 2026-12-21 13:12 문서 세 개 수정 끝, ruff·pytest 전체 통과
+- 2026-12-21 13:13 PR #323 올림, 멈춤
 
 | 멈춤 시각 | 이유 | 다시 시작 시각 |
 |---|---|---|
+| 2026-12-21 13:13 | PR 올리면 멈춤: PR #323 리뷰·머지 승인 대기. PR "사용자 확인 필요" 에 완료 조건 3 해석을 물음 | |
 
 ## 수행한 변경
 
