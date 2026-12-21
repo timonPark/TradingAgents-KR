@@ -49,7 +49,7 @@ def LINK: "#2e5aa8"; def RULE: "rgba(45,49,66,0.12)";
 def SANS: "'Geist', 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif";
 def MONO: "'Geist Mono', ui-monospace, monospace";
 # ---- 치수 (4px 격자) ----
-def W: 240; def H: 76; def PX: 280; def PY: 140; def X0: 120; def Y0: 56;
+def W: 240; def H: 76; def PX: 304; def RY: 100; def X0: 40; def Y0: 56;
 
 def esc: tostring | gsub("&";"&amp;") | gsub("<";"&lt;") | gsub(">";"&gt;") | gsub("\"";"&quot;");
 def r4: (. / 4 | round) * 4;
@@ -122,7 +122,7 @@ def legend($y; $vbw; $arrow; $outside):
      else "" end);
 
 def svg($slug; $vbw; $vbh; $title; $desc; $body):
-  "<div class=\"diagram-container\"><svg viewBox=\"0 0 \($vbw) \($vbh)\" style=\"min-width:\($vbw)px\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-labelledby=\"\($slug)-title \($slug)-desc\">"
+  "<div class=\"diagram-container\"><svg viewBox=\"0 0 \($vbw) \($vbh)\" style=\"width:\($vbw)px;min-width:\($vbw)px\" xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-labelledby=\"\($slug)-title \($slug)-desc\">"
   + "<title id=\"\($slug)-title\">\($title | esc)</title><desc id=\"\($slug)-desc\">\($desc | esc)</desc>"
   + "<defs><marker id=\"arrow\" markerWidth=\"8\" markerHeight=\"6\" refX=\"7\" refY=\"3\" orient=\"auto\"><polygon points=\"0 0, 8 3, 0 6\" fill=\"\(MUTED)\"/></marker></defs>"
   + "<rect width=\"100%\" height=\"100%\" fill=\"\(PAPER)\"/>" + $body + "</svg></div>";
@@ -131,58 +131,48 @@ def svg($slug; $vbw; $vbh; $title; $desc; $body):
 | (reduce $all[] as $i ({}; .[$i.number | tostring] = $i.state)) as $st
 | ($all | map(.ready = (.inEpic and .state == "OPEN" and all(.blockers[]; $st[tostring] == "CLOSED")))) as $all
 | [$all[] | .number as $to | .blockers[] | {from: ., to: $to}] as $edges
-| ([$edges[] | .from, .to] | unique) as $linked
-| ($all | map(select(.number as $n | $linked | index($n)))) as $g
-| ($all | map(select(.inEpic and (.number as $n | $linked | index($n) | not)))) as $solo
+| $all as $g
+# 단계(rank): 선행이 없으면 STEP 1, 있으면 가장 늦은 선행의 다음 단계
 | (reduce range(0; $g | length) as $_ ({};
      . as $r | reduce $g[] as $n ($r;
        .[$n.number | tostring] = (if ($n.blockers | length) == 0 then 0 else 1 + ([$n.blockers[] | $r[tostring] // 0] | max) end)))) as $rank
 | ($g | map(.rank = $rank[.number | tostring])) as $g
-| (reduce ($g | sort_by(.rank, .number))[] as $n ({col: {}, used: {}};
+# 줄(row): 후행은 선행과 같은 높이를 먼저 노려 화살표가 곧게 이어지게 한다
+| (reduce ($g | sort_by(.rank, .number))[] as $n ({row: {}, used: {}};
      . as $s
-     | (if ($n.blockers | length) == 0 then 0 else ([$n.blockers[] | $s.col[tostring]] | min) end) as $pref
+     | (if ($n.blockers | length) == 0 then 0 else ([$n.blockers[] | $s.row[tostring]] | min) end) as $pref
      | (first(range($pref; 1000) | select($s.used["\($n.rank):\(.)"] | not))) as $c
-     | .col[$n.number | tostring] = $c | .used["\($n.rank):\($c)"] = true) | .col) as $col
-| ($g | map(.x = X0 + $col[.number | tostring] * PX | .y = Y0 + .rank * PY)) as $g
+     | .row[$n.number | tostring] = $c | .used["\($n.rank):\($c)"] = true) | .row) as $row
+| ($g | map(.x = X0 + .rank * PX | .y = Y0 + $row[.number | tostring] * RY)) as $g
 | (reduce $g[] as $n ({}; .[$n.number | tostring] = $n)) as $pos
-| ([$col[]] | max // 0) as $maxc
+| ([$row[]] | max // 0) as $maxrow
 | ([$g[].rank] | max // 0) as $maxr
-| ([960, X0 + ($maxc + 1) * PX] | max) as $gw
-| (Y0 + $maxr * PY + H) as $gbottom
-# 간선: 출발 상자 아래쪽·도착 상자 위쪽에 접점을 나눠 주고, 단계마다 통로 y 를 12px 씩 띄운다
+| ([X0 + $maxr * PX + W + 40, 600] | max) as $gw
+| (Y0 + $maxrow * RY + H) as $gbottom
+# 간선: 출발 상자 오른쪽·도착 상자 왼쪽에 접점을 나눠 주고, 단계 사이 통로 x 를 12px 씩 띄운다
 | ($edges | map(. as $e | $pos[$e.from | tostring] as $a | $pos[$e.to | tostring] as $b
      | {from, to, ax: $a.x, ay: $a.y, ar: $a.rank, bx: $b.x, by: $b.y, br: $b.rank})) as $E
 | ($E | map(. as $e
-     | ([$E[] | select(.from == $e.from)] | sort_by(.bx, .to)) as $out
-     | ([$E[] | select(.to == $e.to)] | sort_by(.ax, .from)) as $in
-     | ([$E[] | select(.ar == $e.ar)] | sort_by(.ax, .bx, .to)) as $row
+     | ([$E[] | select(.from == $e.from)] | sort_by(.by, .to)) as $out
+     | ([$E[] | select(.to == $e.to)] | sort_by(.ay, .from)) as $in
+     | ([$E[] | select(.ar == $e.ar)] | sort_by(.ay, .by, .to)) as $col
      | ($out | map(.to) | index($e.to)) as $k | ($in | map(.from) | index($e.from)) as $m
-     | ($row | map("\(.from)-\(.to)") | index("\($e.from)-\($e.to)")) as $j
-     | (.ax + W * ($k + 1) / (($out | length) + 1) | r4) as $x1
-     | (.bx + W * ($m + 1) / (($in | length) + 1) | r4) as $x2
-     | (.ay + H) as $y1 | (.ay + H + 20 + 12 * $j) as $cy
-     | (if .br - .ar == 1 then [[$x1, $y1], [$x1, $cy], [$x2, $cy], [$x2, .by]]
-        else (.bx - 20) as $gx | (.by - 20) as $cy2
-          | [[$x1, $y1], [$x1, $cy], [$gx, $cy], [$gx, $cy2], [$x2, $cy2], [$x2, .by]] end) as $pts
+     | ($col | map("\(.from)-\(.to)") | index("\($e.from)-\($e.to)")) as $j
+     | (.ay + H * ($k + 1) / (($out | length) + 1) | r4) as $y1
+     | (.by + H * ($m + 1) / (($in | length) + 1) | r4) as $y2
+     | (.ax + W) as $x1 | (.ax + W + 20 + 12 * $j) as $cx
+     | (if .br - .ar == 1 then [[$x1, $y1], [$cx, $y1], [$cx, $y2], [.bx, $y2]]
+        else (.by - 12) as $gy | (.bx - 20) as $gx
+          | [[$x1, $y1], [$cx, $y1], [$cx, $gy], [$gx, $gy], [$gx, $y2], [.bx, $y2]] end) as $pts
      | "<path data-from=\"\(.from)\" data-to=\"\(.to)\" d=\"\($pts | rounded)\" fill=\"none\" stroke=\"\(MUTED)\" stroke-width=\"1\" marker-end=\"url(#arrow)\"/>")
    | join("")) as $edge_svg
-| (($g | length) > 0) as $hasg
-| (if $hasg then $gbottom + 56 else 48 end) as $sy0
-| ($solo | length) as $sn | (($sn + 2) / 3 | floor) as $rows
-| (if $sn > 0 then $sy0 + 32 + $rows * (H + 24) - 24 else $sy0 end) as $end
-| ($end + 32) as $ly
-| def section($y; $t): "<text x=\"40\" y=\"\($y)\" fill=\"\(MUTED)\" font-size=\"12\" font-weight=\"600\" font-family=\"\(SANS)\">\($t)</text>";
-  svg("epic-\($epic)"; $gw; $ly + 64; "에픽 #\($epic) 하위 이슈 선후 관계";
-    "하위 이슈 \($all | map(select(.inEpic)) | length)개 중 선행이 걸린 \($g | length)개는 단계별 그래프로, 나머지 \($sn)개는 독립 이슈로 놓은 그림.";
-    (if $hasg then section(28; "선행 관계")
-       + ([range(0; $maxr + 1) as $r | "<text x=\"40\" y=\"\(Y0 + $r * PY + 42)\" fill=\"\(MUTED)\" font-size=\"8\" font-family=\"\(MONO)\" letter-spacing=\"0.18em\">STEP \($r + 1)</text>"] | join(""))
-       + $edge_svg
-       + ([$g[] | . as $n | node(.x; .y; ([$edges[] | select(.from == $n.number)] | length) as $o | if $o > 0 then "BLOCKS \($o)" else "" end)] | join(""))
-     else section(28; "선행 관계 — 선행이 걸린 이슈 없음") end)
-    + (if $sn > 0 then section($sy0 + 12; "독립 이슈 — 선행도 후행도 없음")
-       + ([range(0; $sn) as $i | $solo[$i] | node(X0 + ($i % 3) * PX; $sy0 + 32 + (($i / 3) | floor) * (H + 24); "")] | join(""))
-     else "" end)
-    + legend($ly; $gw; $hasg; ($all | any(.inEpic | not)))) as $svg_html
+| ($gbottom + 32) as $ly
+| svg("epic-\($epic)"; $gw; $ly + 64; "에픽 #\($epic) 하위 이슈 선후 관계";
+    "하위 이슈 \($all | map(select(.inEpic)) | length)개를 선행 단계별 열에 놓고 선행 화살표 \($edges | length)개로 이은 그림.";
+    ([range(0; $maxr + 1) as $r | "<text x=\"\(X0 + $r * PX)\" y=\"36\" fill=\"\(MUTED)\" font-size=\"8\" font-family=\"\(MONO)\" letter-spacing=\"0.18em\">STEP \($r + 1)</text>"] | join(""))
+    + $edge_svg
+    + ([$g[] | . as $n | node(.x; .y; ([$edges[] | select(.from == $n.number)] | length) as $o | if $o > 0 then "BLOCKS \($o)" else "" end)] | join(""))
+    + legend($ly; $gw; ($edges | length) > 0; ($all | any(.inEpic | not)))) as $svg_html
 | ($all | map(select(.ready))) as $ready
 | ($epic_title | sub("^\\[Epic\\]\\s*"; "")) as $h1
 | "<!DOCTYPE html>
@@ -205,7 +195,7 @@ body { font-family: var(--font-sans); background: var(--color-paper); color: var
 .section { font-size: 0.85rem; font-weight: 600; color: var(--color-muted); margin: 0 0 0.75rem; }
 h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
 .meta { font-size: 0.85rem; color: var(--color-muted); margin-bottom: 2rem; }
-svg { width: 100%; display: block; }
+svg { display: block; }
 .empty { font-size: 0.9rem; color: var(--color-muted); margin-bottom: 2rem; }
 .cards { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 1rem; }
 @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
