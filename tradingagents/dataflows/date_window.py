@@ -51,6 +51,26 @@ def get_current_date() -> str:
     return datetime.now(_KST).strftime("%Y-%m-%d")
 
 
+def validate_analysis_date(value, *, allow_future: bool = False) -> str:
+    """The analysis date as canonical ``YYYY-MM-DD``, no later than KST today.
+
+    The one rule for a run date (#292): the graph, the CLI and the backtest grid
+    all check through here, so "today" is the KST day whatever the system time
+    zone. ``allow_future`` skips the future check (a backtest end date is clamped
+    to today instead of refused).
+    """
+    text = str(value)
+    try:
+        canonical = datetime.strptime(text, "%Y-%m-%d").strftime("%Y-%m-%d") == text
+    except ValueError:
+        canonical = False
+    if not canonical:
+        raise ValueError(f"trade_date must be a date in YYYY-MM-DD format, got {value!r}")
+    if not allow_future and text > get_current_date():
+        raise ValueError(f"trade_date cannot be in the future: {text}")
+    return text
+
+
 def is_historical(run_date) -> bool:
     """Whether a run is dated before today, so live-only data would come from after it."""
     return bool(run_date) and str(run_date) < get_current_date()

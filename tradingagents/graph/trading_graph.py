@@ -14,7 +14,7 @@ from tradingagents.agent_registry import AGENTS_BY_NODE
 from tradingagents.agents.context import build_instrument_context, resolve_instrument_identity
 from tradingagents.agents.rating import run_rating
 from tradingagents.dataflows.config import run_config, run_config_context, set_config
-from tradingagents.dataflows.date_window import get_current_date, is_historical
+from tradingagents.dataflows.date_window import is_historical, validate_analysis_date
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.llm_clients import create_tier_client
@@ -33,20 +33,6 @@ logger = logging.getLogger(__name__)
 # reflections (one model call each) for other tickers, so a backlog that comes due
 # at once is spread over later runs instead of holding one run for hours (#209).
 _OTHER_TICKER_REFLECTIONS_PER_RUN = 3
-
-
-def _validate_trade_date(trade_date) -> str:
-    """The run date as a canonical ``YYYY-MM-DD`` string no later than today."""
-    value = str(trade_date)
-    try:
-        canonical = datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d") == value
-    except ValueError:
-        canonical = False
-    if not canonical:
-        raise ValueError(f"trade_date must be a date in YYYY-MM-DD format, got {trade_date!r}")
-    if value > get_current_date():
-        raise ValueError(f"trade_date cannot be in the future: {value}")
-    return value
 
 
 # Config keys that do not change what a run writes: where it keeps its files
@@ -244,7 +230,7 @@ class TradingAgentsGraph:
         ``tradingagents.agents.rating.is_review`` before mapping it to the
         PortfolioRating enum.
         """
-        trade_date = _validate_trade_date(trade_date)
+        trade_date = validate_analysis_date(trade_date)
 
         with run_config(self.config), \
                 self._checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
@@ -266,7 +252,7 @@ class TradingAgentsGraph:
         #267). 이때 최종 상태는 걸음들의 상태를 합친 것이다. 체크포인트를 쓰면 ``run_start``
         이벤트에 ``resumed`` (이어서 실행하는지)가 붙는다.
         """
-        trade_date = _validate_trade_date(trade_date)
+        trade_date = validate_analysis_date(trade_date)
         with run_config(self.config), \
                 self._checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
             # 진행 콜백이 있으면 debug 가 아니어도 노드 이벤트를 낸다. done 은 저장 뒤에.
@@ -390,7 +376,7 @@ class TradingAgentsGraph:
         memory log's lessons are not here: the graph's Memory Log step settles
         and loads them alongside the analysts (see ``_memory_step``).
         """
-        trade_date = _validate_trade_date(trade_date)
+        trade_date = validate_analysis_date(trade_date)
         return self.propagator.create_initial_state(
             company_name,
             trade_date,

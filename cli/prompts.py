@@ -13,6 +13,7 @@ import questionary
 
 from cli.display import console
 from cli.models import AnalystType, AssetType
+from tradingagents.dataflows.date_window import validate_analysis_date
 from tradingagents.dataflows.symbols import KRX_TICKER_PATTERN, safe_ticker_component
 
 _TICKER_CODE_PATTERN = re.compile(KRX_TICKER_PATTERN)
@@ -215,9 +216,11 @@ def parse_analysis_date(value: str) -> str:
         day = datetime.datetime.strptime(value.strip(), "%Y-%m-%d").date()
     except ValueError:
         raise ValueError(f"not a date: {value!r}; use YYYY-MM-DD") from None
-    if day > datetime.date.today():
-        raise ValueError(f"{value} is in the future")
-    return day.isoformat()
+    try:
+        # 정규형으로 고친 뒤라 남는 오류는 "KST 오늘보다 뒤" 하나뿐 (#292)
+        return validate_analysis_date(day.isoformat())
+    except ValueError:
+        raise ValueError(f"{value} is in the future") from None
 
 
 def parse_analysts(value: str, asset_type: AssetType) -> list[AnalystType]:
