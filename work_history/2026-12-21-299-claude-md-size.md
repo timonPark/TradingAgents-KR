@@ -1,7 +1,7 @@
 # [#299] CLAUDE.md 분량 200줄 상한
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/299 (에픽 #297)
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/311
 - 브랜치: docs/299-claude-md-size
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
