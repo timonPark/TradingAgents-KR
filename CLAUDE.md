@@ -33,7 +33,9 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 - **이슈 1개당 브랜치 1개.** 브랜치 이름 규칙: `{type}/{issue-number}-{slug}`
   - type: `feat` (기능), `fix` (버그), `refactor` (리팩터), `test` (테스트만), `docs` (문서), `chore` (설정)
   - 예: `feat/42-claude-code-adapter`, `refactor/51-remove-provider-registry`
+  - 종류마다 거칠 단계(feat 테스트 먼저, fix 수정 전 실패 출력 기록, refactor 시작 전 통과 수 기록 등): [`docs/workflow/branch-types.md`](docs/workflow/branch-types.md).
 - **이슈마다 worktree.** `.claude/worktrees/{issue-number}-{slug}` 에 만들어 그 안에서만 작업하고 원래 폴더는 건드리지 않습니다. 그 안에서는 `tradingagents` 명령이 원래 폴더 코드를 돌리므로 `python -m cli.main` 으로 실행합니다. 절차: [`docs/workflow/worktree.md`](docs/workflow/worktree.md).
+- **처리 시작.** 구현 전에 선행 이슈 확인 → 브레인스토밍 → 완료 조건별 검증 수단 점검 → 지난 기록 확인 → 계획과 과설계·부족·적당 판정을 하고 결과를 work_history 에 남깁니다. 절차: [`docs/workflow/issue-start.md`](docs/workflow/issue-start.md).
 - 작업 완료 후 `commit → push → PR` 순서로 진행하고 **머지는 사용자 승인을 기다립니다.**
 - 머지 전에 `gh pr checks <n> --watch` 로 CI 통과를, `gh pr view <n> --json mergeable` 로 `MERGEABLE` 을 확인합니다. main 브랜치 보호가 CI 통과 전 머지를 거부합니다 (#280). 머지는 `--squash`, 충돌은 rebase 가 아니라 `git merge origin/main` 으로 풀고 리뷰를 다시 요청합니다. 머지 뒤 worktree 와 작업 브랜치(로컬·원격)를 지웁니다.
 - PR 설명 템플릿:
@@ -42,7 +44,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - 테스트 수행 결과 (`pytest`, `ruff` 통과 여부)
   - `code_artifact.md` 계획과 **달라진 지점이 있다면 이유**
 - **PR 을 올리면 멈추고 사용자 지시를 기다립니다.** 같은 브랜치를 더 다듬지도 다음 이슈를 시작하지도 않습니다. 승인은 그 말이 가리킨 일 하나에만 해당하고, 다음 이슈는 따로 지시를 받습니다. 멈추는 곳 목록: [`docs/workflow/progress-log.md`](docs/workflow/progress-log.md).
-- 에픽의 마지막 하위 이슈가 머지되면, 또는 사용자가 `/structure` 를 부르면 구조 점검을 합니다: 코드 전체에서 깊게 만들 후보를 찾아 추천과 함께 보고하고, 코드는 고치지 않습니다. 고른 후보만 `refactor` 이슈로 등록합니다. 절차: [`docs/workflow/structure-review.md`](docs/workflow/structure-review.md).
+- 에픽의 마지막 하위 이슈 PR 이 머지되면 에픽 본문 체크리스트를 `- [x] #NN` 으로 갱신하고, 에픽 완료 조건을 하나씩 확인해 결과를 알립니다. 모두 채워졌으면 에픽을 닫고(`gh issue close`), 못 채운 조건이 있으면 열어 둡니다. 그 뒤, 또는 사용자가 `/structure` 를 부르면 구조 점검을 합니다: 코드 전체에서 깊게 만들 후보를 찾아 추천과 함께 보고하고, 코드는 고치지 않습니다. 고른 후보만 `refactor` 이슈로 등록합니다. 구조 점검에서 나온 에픽이면 점검 전에 그 점검 날짜를 알리고 지시를 기다립니다. 절차: [`docs/workflow/structure-review.md`](docs/workflow/structure-review.md).
 
 ### 3. 작업 이력 기록 (`work_history/`)
 
@@ -109,7 +111,8 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 #### 4.3 코드 품질 체크
 
 - 커밋 전: `ruff check tradingagents cli tests` 통과.
-- 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`.
+- 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`. PR 전에는 `ruff` 와 전체 `pytest tests` 를 돌립니다.
+- 결과는 이번에 돌린 것만 말하고 기록의 결과는 "기록에 따르면 (날짜)" 로 구분합니다. skipped·deselected 는 통과가 아니므로 개수와 이유를 적고, 이름을 바꾸거나 지웠으면 문서에서 옛 이름을 grep 합니다. 절차: [`docs/workflow/result-report.md`](docs/workflow/result-report.md).
 - 에이전트 셸은 가상환경이 켜지지 않아 위 명령이 "command not found" 로 실패합니다. `.venv/bin/` 접두사를 붙여 실행합니다: `.venv/bin/ruff check tradingagents cli tests`, `.venv/bin/pytest tests/test_<관련>.py`. worktree 안에서는 `../../../.venv/bin/` 입니다.
 - 어댑터/vendor 신규 작성 시: 해당 유닛 테스트도 **같은 PR 에 포함** (Task 11 의 DoD 규칙).
 - 코드 리뷰 지적은 세 조건(사실이다 · 이슈 범위 안 · 문서에 맞는다)을 모두 확인한 것만 반영하고, 반영하며 더한 테스트는 실제로 실패할 수 있는지 확인한다. 절차와 기록 표: [`docs/workflow/code-review.md`](docs/workflow/code-review.md).
@@ -153,8 +156,9 @@ LLM 코딩의 흔한 실수(조용한 가정, 과설계, 무관한 수정, 모�
 
 **① 코딩 전에 생각하기**
 
-- 가정을 명시하고, 불확실하면 추측하지 말고 묻습니다.
-- 해석이 여러 개면 조용히 하나를 고르지 말고 제시합니다.
+- 가정을 명시합니다. 불확실하면 추측하지 말고 **먼저 확인**합니다 (문서·이슈·내린 결정이 답하나, 도구로 확인할 수 있나, 구현 세부인가). 답에 따라 **만드는 것이 달라질 때만 묻고**, 구현 세부(비교 규칙·데이터 모양·한도 등)는 정한 뒤 정한 것·이유·버린 대안을 짧게 알립니다. 절차: [`docs/workflow/asking.md`](docs/workflow/asking.md).
+- 묻는 것은 **사용자만 정할 것**으로 한정합니다: 비용(Max 쿼터, 외부 vendor 호출 수), 요구보다 범위를 좁히는 결정(시장·종목·기간), 사용자가 보는 화면과 문구, 되돌리기 어려운 결정(ADR 대상), 사용자 계정·키로 무언가를 바꾸거나 보내는 실제 행동(정해진 절차의 푸시·PR, 읽기 조회 제외).
+- 해석이 여러 개면 조용히 하나를 고르지 말고 제시합니다. 등록·구조 점검뿐 아니라 **모든 질문**에서 추천과 한 줄 이유를 먼저 쓰고, 선택지만 늘어놓아 고르는 일을 통째로 넘기지 않습니다.
 - 이슈 범위나 `code_artifact.md` 계획이 모호하거나 서로 어긋나 보이면 구현 전에 멈추고 확인합니다 (구현 후 수정보다 싸다).
 - 더 단순한 방법이 있으면 말하고, 필요하면 반박합니다.
 
