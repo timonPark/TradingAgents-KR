@@ -176,3 +176,13 @@
 - 막는 규칙: 없음
 
 - 21 막힘: docs/workflow/worktree.md "검사와 실행" (#347)
+
+## 22. 외부 호출 수를 라이브러리 함수 수로 세어 실제보다 적게 기록했다
+
+- 상황: #226 지수 국면 (2026-12-07), 에픽 #221 의 KRX 호출 예산에 "지수 국면 2회" 로 들어감
+- 한 일: pykrx `get_index_ohlcv_by_date` 호출 수(2)를 KRX 호출 수로 기록했다. 이 함수는 기본값 `name_display=True` 로 지수 목록을 4회 더 조회해 실제로는 6회였다. #233 에서 HTTP 요청 수를 세고서야 드러났다 (PR #346 에서 막음)
+- 했어야 할 일: 호출 예산이 있는 vendor 는 실제 확인 때 HTTP 요청 수를 URL 별로 세고, 호출 수 테스트는 HTTP 에 가까운 층을 모의한다
+- 출처: `work_history/2026-12-21-233-sector-relative-strength.md` 회고, #349
+- 막는 규칙: `docs/workflow/real-check.md` "호출 예산이 있는 vendor 의 호출 수" (#349)
+
+- 22 막힘: docs/workflow/real-check.md "호출 예산이 있는 vendor 의 호출 수" (#349)
