@@ -1,7 +1,7 @@
 # [#347] 27i. worktree 확인 스크립트는 stdin 으로 실행
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/347 (에픽 #325)
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/348
 - 브랜치: docs/347-worktree-stdin-script
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
@@ -61,7 +61,9 @@ risk:low — ① 파급 범위: 이후 worktree 에서 돌리는 확인 스크�
 - 2026-12-21 23:00 worktree 생성, 네 방식 재현
 - 2026-12-21 23:03 계획 확정 (사용자 승인)
 - 2026-12-21 23:08 문서·문제집 변경
+- 2026-12-21 23:12 PR #348 생성, 사용자 지시 대기
 
 | 멈춤 시각 | 이유 | 다시 시작 시각 |
 |---|---|---|
 | 2026-12-21 23:03 | 계획 확인 대기 | 2026-12-21 23:06 |
+| 2026-12-21 23:12 | PR 리뷰·머지 대기 | |
