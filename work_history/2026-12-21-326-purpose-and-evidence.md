@@ -1,7 +1,7 @@
 # [#326] 계획 첫 줄 목적·방식, 보고는 주장마다 근거
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/326 (에픽 #325)
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/334
 - 브랜치: docs/326-purpose-and-evidence
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
@@ -20,7 +20,7 @@
 - 완료 조건 1: `grep -n "목적:" CLAUDE.md` → 156행 (§4.7 ①)
 - 완료 조건 2: `grep -n "확인 안 함" docs/workflow/result-report.md` → 19행 ("주장마다 근거" 절), 182행 `CLAUDE.md` 에서 이 절로 연결
 - 완료 조건 3: `wc -l CLAUDE.md` → 195 (변경 전 193)
-- 출력 확인: 이슈의 출력 "주장마다 근거" → `grep -n "## 주장마다 근거" docs/workflow/result-report.md` → 10행
+- 출력 확인: 이슈의 출력 "주장마다 근거" → `grep -n "## 주장마다 근거" docs/workflow/result-report.md` → 12행
 - `../../../.venv/bin/ruff check tradingagents cli tests` — All checks passed!
 - `../../../.venv/bin/pytest tests -q -p no:cacheprovider` — 1480 passed, 26 deselected (pyproject `addopts` 의 `-m "not integration"`, 문서만 바꾼 이슈라 해당 없음)
 
@@ -41,6 +41,7 @@ risk:low — ① 파급 범위: 이후 모든 세션의 계획·보고 형식. �
 
 - 2026-12-21 13:20 이슈·에픽 읽음, worktree 만듦, 계획 사용자 확인
 - 2026-12-21 13:28 CLAUDE.md·result-report.md 수정, ruff·pytest 통과
+- 2026-12-21 13:30 PR #334 올림, 에픽 #325 에 결과 댓글, 멈춤
 
 ## 다음 작업 핸드오프
 
@@ -49,4 +50,6 @@ risk:low — ① 파급 범위: 이후 모든 세션의 계획·보고 형식. �
 
 ## 회고
 
-(PR 생성 후 작성)
+없음. 작업 중 기록에 `## 주장마다 근거` 행 번호를 grep 전에 짐작으로 10행이라 적었다가 grep 결과(12행)로 고쳤다. 이번에 더한 "주장마다 근거" 규칙이 바로 겨냥하는 모양이고, 보고 전에 잡혀 새 제안은 없다.
+
+제기하지 않음
