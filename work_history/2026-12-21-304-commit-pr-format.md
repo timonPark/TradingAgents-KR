@@ -1,7 +1,7 @@
 # [#304] 커밋·PR 본문 양식과 이슈 닫기 규칙
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/304 (에픽 #297)
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/321
 - 브랜치: docs/304-commit-pr-format
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
