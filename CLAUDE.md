@@ -108,7 +108,8 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 #### 4.3 코드 품질 체크
 
 - 커밋 전: `ruff check tradingagents cli tests` 통과.
-- 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`.
+- 변경한 영역 관련 테스트 통과: `pytest tests/test_<관련>.py`. PR 전에는 `ruff` 와 전체 `pytest tests` 를 돌립니다.
+- 결과는 이번에 돌린 것만 말하고 기록의 결과는 "기록에 따르면 (날짜)" 로 구분합니다. skipped·deselected 는 통과가 아니므로 개수와 이유를 적고, 이름을 바꾸거나 지웠으면 문서에서 옛 이름을 grep 합니다. 절차: [`docs/workflow/result-report.md`](docs/workflow/result-report.md).
 - 에이전트 셸은 가상환경이 켜지지 않아 위 명령이 "command not found" 로 실패합니다. `.venv/bin/` 접두사를 붙여 실행합니다: `.venv/bin/ruff check tradingagents cli tests`, `.venv/bin/pytest tests/test_<관련>.py`. worktree 안에서는 `../../../.venv/bin/` 입니다.
 - 어댑터/vendor 신규 작성 시: 해당 유닛 테스트도 **같은 PR 에 포함** (Task 11 의 DoD 규칙).
 - 코드 리뷰 지적은 세 조건(사실이다 · 이슈 범위 안 · 문서에 맞는다)을 모두 확인한 것만 반영하고, 반영하며 더한 테스트는 실제로 실패할 수 있는지 확인한다. 절차와 기록 표: [`docs/workflow/code-review.md`](docs/workflow/code-review.md).
