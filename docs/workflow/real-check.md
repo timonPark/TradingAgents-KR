@@ -28,7 +28,7 @@
 호출 예산이 정해진 vendor(지금은 KRX, 에픽 #221 "KRX 호출 예산")를 부르는 기능은 호출 수를 **HTTP 요청 수**로 셉니다. 라이브러리 공개 함수 하나가 안에서 요청을 더 보낼 수 있기 때문입니다. pykrx `get_index_ohlcv_by_date` 는 기본값으로 지수 목록을 4회 더 조회해, "2회" 로 기록된 #226 지수 국면이 실제로는 6회였습니다 (#233). 예산이 없는 vendor(DART·ECOS·네이버)는 세지 않아도 됩니다.
 
 - **실제 확인**: 실제로 돌릴 때 요청 수를 URL 별로 세어 `work_history/` "검증 결과" 에 남깁니다. 로그인 요청은 따로 적습니다.
-- **호출 수 테스트**: 라이브러리 공개 함수가 아니라 HTTP 에 가까운 층을 모의해 셉니다. pykrx 는 `pykrx.website.krx.*` 함수와 KRX 웹 조회 클래스(`pykrx.website.krx.market.core` 의 클래스)의 `fetch` 입니다. 라이브러리 안의 캐시(pykrx `IndexTicker` 싱글턴 등)는 테스트에서 비웁니다 (예: `tests/test_sector_strength.py` 호출 수 테스트).
+- **호출 수 테스트**: 라이브러리 공개 함수가 아니라 HTTP 에 가까운 층을 모의해 셉니다. pykrx 는 `pykrx.website.krx.*` 함수와 KRX 웹 조회 클래스(`pykrx.website.krx.market.core` 의 클래스)의 `fetch` 입니다. 라이브러리 안의 캐시(pykrx `IndexTicker` 싱글턴 등)는 테스트에서 비웁니다. KRX 기능의 호출 수 테스트는 이 준비를 모은 `tests/conftest.py` 의 `krx_web` fixture 를 씁니다 (#353). 호출 수는 fixture 가 돌려준 모의 전체를 더해 세고, 목록에 없는 웹 조회 함수를 부르는 기능이면 테스트 파일에서 따로 모의하지 않고 fixture 목록에 더합니다.
 
 요청 수를 세는 조각 (확인 스크립트 맨 앞, 조회 코드를 import 하기 전에 둡니다):
 

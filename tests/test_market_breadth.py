@@ -79,13 +79,13 @@ def test_the_block_reads_in_korean():
 # --- 조회: 분석일 하루치, 시장별 1회 ------------------------------------------------------
 
 @pytest.mark.unit
-def test_one_analysis_calls_krx_twice_for_the_analysis_date_only(no_login):
+def test_one_analysis_calls_krx_twice_for_the_analysis_date_only(krx_web):
     calls: list = []
-    fetch = _fake_fetch({"KOSPI": _tickers([1.0]), "KOSDAQ": _tickers([-1.0])}, calls)
+    krx_web["tickers"].side_effect = _fake_fetch({"KOSPI": _tickers([1.0]), "KOSDAQ": _tickers([-1.0])}, calls)
 
-    with patch("pykrx.stock.get_market_ohlcv_by_ticker", fetch):
-        text = mr.get_market_breadth("2026-12-04")
+    text = mr.get_market_breadth("2026-12-04")
 
+    assert sum(m.call_count for m in krx_web.values()) == 2       # KRX 웹 조회 층에서 센다 (#353)
     assert calls == [("20261204", "KOSPI"), ("20261204", "KOSDAQ")]
     assert "### KOSDAQ 시장 폭 (기준 거래일 2026-12-04)" in text
 

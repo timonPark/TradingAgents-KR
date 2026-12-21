@@ -140,6 +140,41 @@ def claude_cli_available():
     return True
 
 
+@pytest.fixture
+def krx_web(monkeypatch):
+    """KRX 호출 수 테스트 준비 (#353). KRX 기능의 호출 수 테스트는 이 fixture 를 쓴다.
+
+    - KRX 로그인을 건너뛴다.
+    - pykrx 지수 목록 캐시(``IndexTicker`` 싱글턴)를 비운다.
+    - pykrx 웹 조회 층을 MagicMock 으로 바꿔 돌려준다. 테스트는 ``return_value``·``side_effect``
+      로 응답을 정하고 ``call_count``·``call_args_list`` 로 호출 수와 인자를 읽는다.
+
+    공개 함수(``pykrx.stock.*``)가 아니라 웹 조회 층을 모의하므로 공개 함수가 안에서 더 보내는
+    요청도 센다 (docs/workflow/real-check.md "호출 수 테스트"). 여기 없는 KRX 요청은 autouse
+    ``_no_network`` 에 막혀 실패로 드러난다. 종목 일봉(``get_market_ohlcv_by_date``)은 네이버로
+    가므로 세지 않는다. 목록에 있는 함수는 값을 정하지 않아도 MagicMock 이 받아 주므로, 호출 수는
+    돌려준 모의 전체를 더해 센다 (``sum(m.call_count for m in krx_web.values())``).
+    """
+    from contextlib import nullcontext
+    from unittest.mock import MagicMock
+
+    from pykrx.website.krx.market.ticker import IndexTicker
+
+    monkeypatch.setattr("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext)
+    monkeypatch.setattr(IndexTicker, "_instance", None)
+    targets = {
+        "index_ohlcv": "pykrx.website.krx.get_index_ohlcv_by_date",
+        "tickers": "pykrx.website.krx.get_market_ohlcv_by_ticker",
+        "classifications": "pykrx.website.krx.get_market_sector_classifications",
+        "index_list": "pykrx.website.krx.market.core.전체지수기본정보.fetch",
+        "portfolio": "pykrx.website.krx.get_index_portfolio_deposit_file",
+    }
+    mocks = {name: MagicMock() for name in targets}
+    for name, target in targets.items():
+        monkeypatch.setattr(target, mocks[name])
+    return mocks
+
+
 @pytest.fixture(autouse=True)
 def _isolate_config():
     """Reset the global dataflows config before and after each test.

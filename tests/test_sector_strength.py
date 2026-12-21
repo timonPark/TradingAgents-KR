@@ -153,32 +153,25 @@ def _raw_ohlcv(closes, start="2025-01-02"):
 
 
 @pytest.mark.unit
-def test_one_analysis_makes_at_most_four_krx_calls(monkeypatch):
+def test_one_analysis_makes_at_most_four_krx_calls(krx_web, monkeypatch):
     """업종 분류 1 + 지수 목록 1 + 업종 지수 일봉 1 + 종목 일봉 1. 업종·지수마다 도는 조회 없음.
 
     종목 일봉은 pykrx 안에서 네이버로 가므로 KRX 호출은 셋이다. pykrx 공개 함수가 안에서 더 부르는
-    조회(지수 이름을 붙이려는 지수 목록 4회 등)도 세도록 KRX 웹 조회 층을 모의한다.
+    조회(지수 이름을 붙이려는 지수 목록 4회 등)도 세도록 KRX 웹 조회 층을 모의한다 (``krx_web``).
     """
-    from pykrx.website.krx.market.ticker import IndexTicker
-
-    monkeypatch.setattr(IndexTicker, "_instance", None)   # 앞선 조회로 만들어진 지수 목록 캐시를 비운다
     monkeypatch.setattr(dart, "get_company_profile", lambda ticker: {"exchange": "KOSPI"})
-    classifications = MagicMock(return_value=_sector_table())
-    index_list = MagicMock(return_value=_index_list())
-    index_ohlcv = MagicMock(return_value=_raw_ohlcv([100.0] * 70))
+    classifications = krx_web["classifications"]
+    classifications.return_value = _sector_table()
+    index_list = krx_web["index_list"]
+    index_list.return_value = _index_list()
+    index_ohlcv = krx_web["index_ohlcv"]
+    index_ohlcv.return_value = _raw_ohlcv([100.0] * 70)
     stock_ohlcv = MagicMock(return_value=_raw_ohlcv([100.0] * 70))
-    portfolio = MagicMock()
-    with patch("tradingagents.dataflows.vendors.krx_session.authenticated_pykrx", nullcontext), \
-            patch("pykrx.website.krx.get_market_sector_classifications", classifications), \
-            patch("pykrx.website.krx.market.core.전체지수기본정보.fetch", index_list), \
-            patch("pykrx.website.krx.get_index_ohlcv_by_date", index_ohlcv), \
-            patch("pykrx.stock.get_market_ohlcv_by_date", stock_ohlcv), \
-            patch("pykrx.website.krx.get_index_portfolio_deposit_file", portfolio):
+    with patch("pykrx.stock.get_market_ohlcv_by_date", stock_ohlcv):
         text = ss.get_sector_relative_strength("005930", "2025-04-04")
 
     assert "### 업종 상대강도 (기준 거래일 " in text
-    krx_calls = [classifications, index_list, index_ohlcv, portfolio]
-    assert sum(m.call_count for m in krx_calls) == 3
+    assert sum(m.call_count for m in krx_web.values()) == 3
     assert stock_ohlcv.call_count == 1
     assert classifications.call_args.args == ("20250404", "KOSPI")
     assert index_list.call_args.args[-1] == "02"                   # KOSPI 지수 목록만
