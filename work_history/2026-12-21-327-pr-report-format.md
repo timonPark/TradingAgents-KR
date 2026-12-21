@@ -1,7 +1,7 @@
 # [#327] PR 보고 형식: PR 링크·핵심 한 문장·확인 필요
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/327 (에픽 #325)
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/331
 - 브랜치: docs/327-pr-report-format
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
