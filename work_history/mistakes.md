@@ -166,3 +166,13 @@
 - 했어야 할 일: 머지를 확인한 뒤 `docs/workflow/worktree.md` "머지 뒤 정리" 를 실행한다
 - 출처: 에픽 #325 회고, #336
 - 막는 규칙: `docs/workflow/worktree.md` "머지 뒤 정리"
+
+## 21. worktree 밖 확인 스크립트를 실행해 원래 폴더 코드를 불렀다
+
+- 상황: #227 실제 KRX 확인 (2026-12-21)
+- 한 일: scratchpad 에 둔 확인 스크립트를 파일 경로로 실행해 원래 폴더 코드를 불렀다. 새 함수라 KRX 를 부르기 전에 `AttributeError` 로 끝났다
+- 했어야 할 일: 실행 전에 스크립트가 부를 코드 위치를 확인하거나 stdin 으로 실행한다
+- 출처: `work_history/2026-12-21-227-market-breadth.md` 회고, #347
+- 막는 규칙: 없음
+
+- 21 막힘: docs/workflow/worktree.md "검사와 실행" (#347)
