@@ -20,7 +20,7 @@
 ## 검증 결과
 
 - 생애 메서드 이름 grep (`grep -rnwE`, `cli/` `api/` `tradingagents/` 와 `graph_doubles` · `test_cli_memory_log` · `test_rating_integrity` · `test_api_runs`): 전 30곳(그래프 파일 제외) → 후 0곳. 그래프의 공개 정의 8개 → 0개
-- `.venv/bin/pytest tests` — 1480 passed
+- `.venv/bin/pytest tests` — 전(main) 1481 passed → 후 1480 passed. 차이 1개는 지운 `test_cli_run_uses_the_memory_log_like_propagate`. 바뀐 assert 줄은 메서드 이름 `_` 붙이기와 옮긴 테스트 3개뿐 (전 결과는 2026-12-21 main 워크트리에서 측정)
 - `.venv/bin/ruff check tradingagents cli tests` — 통과
 - 제품 동작은 그래프 안 이름 바꾸기뿐이라 vendor 호출을 더하지 않음
 - 실제 실행 (사용자 요청, 2026-12-20 18:50 KST): `tradingagents --ticker 005930 --date 2026-12-18 --analysts market --save --no-show --no-checkpoint` (간이 haiku / 심층 sonnet, 토론·리스크 1라운드, 결과·메모리 로그는 임시 폴더). 종료 코드 0, 208초. 리포트 트리(`1_analysts`~`5_portfolio`, `complete_report.md`/`.html`) 저장, 상태 로그 `full_states_log_2026-12-18.json` 기록, 메모리 로그에 `[2026-12-18 | 005930 | Underweight | pending]` 결정 기록 (등급 "비중 축소"). 로그에 error·Traceback·KrxBlocked 없음
