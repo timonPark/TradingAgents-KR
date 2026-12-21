@@ -1,4 +1,5 @@
-"""#230: 리포트 본문의 날짜·요일·휴장일 정합성 검사. 경고만 붙이고 본문은 고치지 않는다.
+"""#230: 리포트 본문의 날짜·요일·휴장일 정합성 검사, #231: 인용 종가와 사전조회 종가 비교.
+경고만 붙이고 본문은 고치지 않는다.
 
 달력은 exchange_calendars 의 XKRX (네트워크 없음). 2026-11-03 은 화요일, 2026-10-09 는 한글날.
 """
@@ -7,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tradingagents.report_checks import check_dates
+from tradingagents.report_checks import check_closes, check_dates
 from tradingagents.reporting import write_report_tree
 
 TRADE = "2026-11-13"
@@ -93,6 +94,57 @@ def test_text_that_is_not_a_checkable_date_is_left_alone(text):
     assert check_dates(text, TRADE) == []
 
 
+# --- 인용 종가 (#231) -------------------------------------------------------------
+
+CLOSES = {"2026-11-03": 99_900.0, "2026-11-05": 9_100.0, "2026-11-12": 13_410.0, "2026-10-24": 55_700.0}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text", [
+    "11/3 종가 99,900원에서 시작",
+    "2026-11-05 종가 9,100원이며",
+    "2026년 11월 12일 종가는 13,410원",
+    "11월 3일(화) 종가(99,900원)와 비교",
+    "12일 종가 13,410",                    # 일만 쓴 날짜 — 분석일 이전의 가장 가까운 12일
+    "11/3 종가 약 10만원",                  # 반올림: 99,900 → 10만
+    "11/3 종가 9.99만원",
+    "11/12 종가 13,400원",                  # 반올림: 13,410 → 13,400
+])
+def test_a_close_that_matches_up_to_rounding_is_fine(text):
+    assert check_closes(text, CLOSES, TRADE) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text, quote, actual", [
+    ("11/3 종가 98,900원에서 시작", "11/3 종가 98,900", "99,900"),
+    ("2026-11-05 종가 9,000원이며", "2026-11-05 종가 9,000", "9,100"),
+    ("12일 종가 13,510", "12일 종가 13,510", "13,410"),
+    ("11/3 종가 14만원", "11/3 종가 14만", "99,900"),
+    ("11/12 종가 10,000원", "11/12 종가 10,000", "13,410"),  # 유효숫자 두 자리 아래로는 반올림 아님
+])
+def test_a_close_that_differs_beyond_rounding_is_warned(text, quote, actual):
+    day = {"99,900": "2026-11-03", "9,100": "2026-11-05", "13,410": "2026-11-12"}[actual]
+    assert check_closes(text, CLOSES, TRADE) == [f'"{quote}" — {day} 종가는 {actual}원입니다 (사전조회 시세)']
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text", [
+    "종가 62,000원이 이틀 이상 회복되면",       # 날짜 없는 종가는 목표 가격일 때가 많다
+    "12,879 종가 돌파 시",
+    "11/4 종가 1,000원",                     # 사전조회에 없는 날짜
+    "11/3 종가 3.2% 하락",                    # 가격이 아니라 등락률
+    "11/3 종가 기준 10일선 이탈",
+])
+def test_quotes_that_are_not_a_dated_close_or_have_no_data_are_left_alone(text):
+    assert check_closes(text, CLOSES, TRADE) == []
+
+
+@pytest.mark.unit
+def test_without_an_analysis_date_only_full_dates_are_compared():
+    assert check_closes("11/3 종가 1원, 12일 종가 1원", CLOSES, None) == []
+    assert len(check_closes("2026-11-03 종가 1원", CLOSES, None)) == 1
+
+
 # --- 리포트에 붙는 경고 ------------------------------------------------------------
 
 def _state(market):
@@ -107,7 +159,7 @@ def test_warnings_are_listed_at_the_end_of_the_report_and_the_text_is_kept(tmp_p
     complete = write_report_tree(_state(market), "005930", tmp_path).read_text(encoding="utf-8")
 
     assert complete.rstrip().endswith(
-        "## 정합성 점검 경고\n\n모델이 쓴 본문의 날짜를 규칙으로 검사한 결과입니다. 본문은 고치지 않았습니다.\n\n"
+        "## 정합성 점검 경고\n\n모델이 쓴 본문의 날짜와 인용 종가를 규칙으로 검사한 결과입니다. 본문은 고치지 않았습니다.\n\n"
         '- 시장 분석가: "2026-11-03(월)" — 2026-11-03 은 화요일입니다\n'
         '- 시장 분석가: "2026-11-08" — 2026-11-08 은 휴장일(일요일)인데 시세와 함께 나옵니다')
     assert (tmp_path / "1_analysts" / "market.md").read_text(encoding="utf-8") == market
@@ -123,3 +175,24 @@ def test_a_report_without_problems_has_no_warning_section(tmp_path):
 
     assert "정합성 점검" not in complete
     assert "정합성 점검" not in (tmp_path / "complete_report.html").read_text(encoding="utf-8")
+
+
+_OHLCV = "Date,Open,High,Low,Close,Volume\n2026-11-12,13000,13500,12900,13410,1000\n"
+
+
+@pytest.mark.unit
+def test_a_quoted_close_is_checked_against_the_prefetched_ohlcv(tmp_path):
+    state = _state("11/12 종가 13,910원") | {"market_data": {"ohlcv": _OHLCV}}
+
+    complete = write_report_tree(state, "005930", tmp_path).read_text(encoding="utf-8")
+
+    assert complete.rstrip().endswith(
+        '- 시장 분석가: "11/12 종가 13,910" — 2026-11-12 종가는 13,410원입니다 (사전조회 시세)')
+
+
+@pytest.mark.unit
+def test_a_correct_close_or_no_prefetched_data_adds_no_warning(tmp_path):
+    right = _state("11/12 종가 13,410원") | {"market_data": {"ohlcv": _OHLCV}}
+    assert "정합성 점검" not in write_report_tree(right, "005930", tmp_path / "a").read_text(encoding="utf-8")
+    no_data = _state("11/12 종가 13,910원")
+    assert "정합성 점검" not in write_report_tree(no_data, "005930", tmp_path / "b").read_text(encoding="utf-8")

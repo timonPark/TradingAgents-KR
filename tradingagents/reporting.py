@@ -11,7 +11,12 @@ from pathlib import Path
 
 from tradingagents.agent_registry import TEAMS
 from tradingagents.agents.rating import display_rating, run_rating
-from tradingagents.report_checks import render_warnings_md, report_date_warnings
+from tradingagents.charts import parse_ohlcv
+from tradingagents.report_checks import (
+    render_warnings_md,
+    report_close_warnings,
+    report_date_warnings,
+)
 
 
 def analyst_names(keys) -> list[str]:
@@ -84,7 +89,8 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
     ``settings`` (``TradingAgentsGraph.run_settings()``) adds what produced the run
     to the report's header. ``html`` also writes ``complete_report.html``, one
     self-contained page of the same report (#1419).
-    Date problems in the agents' text (#230) are listed at the end as warnings;
+    Date problems (#230) and closing prices that differ from the prefetched OHLCV (#231)
+    in the agents' text are listed at the end as warnings;
     the text itself is not changed, and a report without problems gains nothing.
     Reusing a directory replaces the generated report files, removing sections
     absent from this run and disabled HTML. Other files and directories are kept.
@@ -100,7 +106,9 @@ def write_report_tree(final_state: dict, ticker: str, save_path, settings: dict 
         content = "\n\n".join(f"### {agent}\n{text}" for agent, _filename, text in written)
         sections.append(f"## {heading}\n\n{content}")
 
-    warnings = report_date_warnings(parts, final_state.get("trade_date"))
+    trade_date = final_state.get("trade_date")
+    closes = dict(parse_ohlcv((final_state.get("market_data") or {}).get("ohlcv", "")))
+    warnings = report_date_warnings(parts, trade_date) + report_close_warnings(parts, closes, trade_date)
     if warnings:
         sections.append(render_warnings_md(warnings))
     (save_path / "complete_report.md").write_text(
