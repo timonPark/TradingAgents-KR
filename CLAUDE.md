@@ -121,6 +121,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 - `code_artifact.md` 는 "계획" 문서입니다. 실행 중 바뀐 결정은:
   1. `work_history/` 에 기록 (즉시)
   2. 해당 PR 머지 시점에 `code_artifact.md` 본문에도 반영 (**계획과 실제의 간극 방지**)
+- **`CLAUDE.md` 분량**: `CLAUDE.md`, 이 파일이 `@` 로 가져오는 모든 파일(중첩 포함), `paths` 가 없는 `.claude/rules/` 파일을 합쳐 200줄 이하로 둡니다 (적을수록 좋음). 더하면 넘을 때는 자세한 내용을 링크하는 문서(`docs/workflow/` 등)나 `paths` 가 있는 `.claude/rules/` 파일로 옮기고, 여기에는 요약과 링크만 둡니다.
 
 #### 4.5 Claude Code 어댑터 운영 (자기참조 주의)
 
