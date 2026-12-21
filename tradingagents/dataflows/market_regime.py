@@ -139,3 +139,70 @@ def get_index_regimes(trade_date: str) -> str:
         f"분산일: 종가가 전일보다 {DISTRIBUTION_DROP:.1%} 이상 하락하고 거래량이 전일보다 늘어난 날."
     )
     return "\n\n".join(sections)
+
+
+# --- 시장 폭 (#227) -----------------------------------------------------------------
+# 분석일 하루치 전종목 시세의 등락률로 상승·하락·보합 종목 수를 센다. KRX 호출은 시장마다
+# 1회(합계 2회)다. 날짜를 도는 지표(50일선 위 종목 비율 등)는 호출 예산 때문에 쓰지 않는다
+# (2026-12-19 IP 차단).
+
+BREADTH_MARKETS: tuple[str, ...] = ("KOSPI", "KOSDAQ")
+
+
+@dataclass
+class MarketBreadth:
+    market: str
+    as_of: str       # 조회한 거래일
+    advancing: int
+    declining: int
+    unchanged: int
+
+
+def compute_market_breadth(market: str, frame: pd.DataFrame, as_of: str) -> MarketBreadth:
+    """전종목 시세(``등락률``·``거래량`` 열)로 등락 종목 수를 센다.
+
+    거래량이 0 인 종목(거래정지)은 등락률이 0 으로 와서 보합으로 잘못 세지므로 뺀다.
+    """
+    traded = frame[frame["거래량"] > 0]
+    if traded.empty:
+        raise ValueError(f"{market}: {as_of} 에 거래된 종목이 없습니다")
+    change = traded["등락률"].astype(float)
+    return MarketBreadth(
+        market=market,
+        as_of=as_of,
+        advancing=int((change > 0).sum()),
+        declining=int((change < 0).sum()),
+        unchanged=int((change == 0).sum()),
+    )
+
+
+def render_market_breadth(breadth: MarketBreadth) -> str:
+    total = breadth.advancing + breadth.declining + breadth.unchanged
+    return "\n".join([
+        f"### {breadth.market} 시장 폭 (기준 거래일 {breadth.as_of})", "",
+        f"- 상승 {breadth.advancing} · 하락 {breadth.declining} · 보합 {breadth.unchanged} (거래 종목 {total})",
+    ])
+
+
+def get_market_breadth(trade_date: str) -> str:
+    """KOSPI·KOSDAQ 시장 폭 블록. 조회·계산이 실패한 시장은 실패 문구로 대신한다.
+
+    분석일이 휴일이면 직전 영업일을 쓴다 (로컬 달력, KRX 호출 없음). 분석일 이후 날짜는
+    조회하지 않는다. 예외를 던지지 않는다: 시장 폭은 맥락일 뿐이라 분석을 멈추면 안 된다.
+    """
+    from pykrx import stock
+
+    from tradingagents.dataflows import krx_calendar
+    from tradingagents.dataflows.vendors.pykrx import krx_query
+
+    as_of = trade_date if krx_calendar.is_trading_day(trade_date) else krx_calendar.previous_trading_day(trade_date)
+    sections = []
+    for market in BREADTH_MARKETS:
+        try:
+            frame = krx_query(stock.get_market_ohlcv_by_ticker, as_of.replace("-", ""), market,
+                              subject=f"{market} 전종목 시세")
+            sections.append(render_market_breadth(compute_market_breadth(market, frame, as_of)))
+        except Exception as exc:  # noqa: BLE001 — 로그인·네트워크·응답 형식 실패 모두 분석을 멈추지 않는다
+            logger.warning("%s 시장 폭 조회 실패: %s", market, exc)
+            sections.append(f"### {market} 시장 폭\n\n[{market} 시장 폭 조회 실패: {exc}]")
+    return "\n\n".join(sections)
