@@ -623,13 +623,14 @@ def test_market_analyst_keeps_prefetched_data_for_report_charts():
 
     from tradingagents.agents.analysts import market_analyst
 
-    prefetched = {"ohlcv": "o", "indicators": "i", "snapshot": "s", "investor_flow": "f"}
+    prefetched = {"ohlcv": "o", "indicators": "i", "snapshot": "s", "investor_flow": "f",
+                  "market_regime": "r"}
     with patch.object(market_analyst, "invoke_once", return_value=(MagicMock(), "리포트")):
         out = market_analyst.create_market_analyst(MagicMock(), prefetch=lambda t, d: prefetched)(
             {"company_of_interest": "034020", "trade_date": "2026-11-05", "messages": []}
         )
     assert out["market_report"] == "리포트"
-    assert out["market_data"] == {"ohlcv": "o", "indicators": "i", "investor_flow": "f"}   # 스냅샷은 제외
+    assert out["market_data"] == {"ohlcv": "o", "indicators": "i", "investor_flow": "f"}   # 스냅샷·시장 국면은 제외
 
 
 @pytest.mark.unit
