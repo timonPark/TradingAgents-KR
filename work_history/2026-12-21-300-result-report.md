@@ -1,7 +1,7 @@
 # [#300] 결과 보고: 지금 돌린 것만, 건너뛴 테스트, 전체 검사, 옛 이름 grep
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/300 (에픽 #297)
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/315
 - 브랜치: docs/300-result-report
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 
