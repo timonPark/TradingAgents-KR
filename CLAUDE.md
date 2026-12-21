@@ -35,6 +35,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - 예: `feat/42-claude-code-adapter`, `refactor/51-remove-provider-registry`
   - 종류마다 거칠 단계(feat 테스트 먼저, fix 수정 전 실패 출력 기록, refactor 시작 전 통과 수 기록 등): [`docs/workflow/branch-types.md`](docs/workflow/branch-types.md).
 - **이슈마다 worktree.** `.claude/worktrees/{issue-number}-{slug}` 에 만들어 그 안에서만 작업하고 원래 폴더는 건드리지 않습니다. 그 안에서는 `tradingagents` 명령이 원래 폴더 코드를 돌리므로 `python -m cli.main` 으로 실행합니다. 절차: [`docs/workflow/worktree.md`](docs/workflow/worktree.md).
+- **처리 시작.** 구현 전에 선행 이슈 확인 → 브레인스토밍 → 완료 조건별 검증 수단 점검 → 지난 기록 확인 → 계획과 과설계·부족·적당 판정을 하고 결과를 work_history 에 남깁니다. 절차: [`docs/workflow/issue-start.md`](docs/workflow/issue-start.md).
 - 작업 완료 후 `commit → push → PR` 순서로 진행하고 **머지는 사용자 승인을 기다립니다.**
 - 머지 전에 `gh pr checks <n> --watch` 로 CI 통과를, `gh pr view <n> --json mergeable` 로 `MERGEABLE` 을 확인합니다. main 브랜치 보호가 CI 통과 전 머지를 거부합니다 (#280). 머지는 `--squash`, 충돌은 rebase 가 아니라 `git merge origin/main` 으로 풀고 리뷰를 다시 요청합니다. 머지 뒤 worktree 와 작업 브랜치(로컬·원격)를 지웁니다.
 - PR 설명 템플릿:
