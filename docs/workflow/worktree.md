@@ -13,6 +13,7 @@ cd .claude/worktrees/{이슈 번호}-{slug}
 - 브랜치 이름은 `CLAUDE.md` §2 규칙 그대로이고, 폴더 이름은 브랜치에서 type 을 뺀 것입니다.
 - 이 이슈의 worktree 가 이미 있으면(`git worktree list`) 새로 만들지 않고 그 안에서 이어서 합니다. 같은 이름의 폴더가 다른 브랜치를 가리키면 멈추고 알립니다.
 - 원래 폴더(저장소 루트)는 건드리지 않습니다. 원래 폴더에 미커밋 변경이 있어도 작업을 막지 않습니다.
+- 원래 폴더에서 에이전트가 브랜치를 바꾸거나 만드는 `git checkout`·`git switch` 를 실행하면 훅(`.claude/hooks/block-root-branch-switch.sh`, `.claude/settings.json` 에 등록)이 막습니다. worktree 안의 브랜치 명령과 원래 폴더의 `git worktree add`·`git fetch`·`git pull`·`git status`·`git branch -D` 는 막지 않습니다. 원래 폴더를 `main` 으로 돌리는 것은 사용자가 프롬프트에서 `! git -C <원래 폴더> switch main` 처럼 직접 실행하거나 자기 터미널에서 실행합니다 (#329).
 - `work_history/` 기록도 worktree 안에서 만들고 커밋합니다.
 
 ## 검사와 실행
