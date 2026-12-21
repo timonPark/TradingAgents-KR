@@ -1,7 +1,7 @@
 # [#233] 17e. 종목의 업종 지수 대비 상대강도
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/233
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/346
 - 브랜치: feat/233-sector-relative-strength
 - 작업 기간: 2026-12-21
 
