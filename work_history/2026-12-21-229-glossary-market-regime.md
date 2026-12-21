@@ -1,7 +1,7 @@
 # [#229] GLOSSARY.md 에 분산일·시장 폭·시장 국면 용어 추가
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/229
-- PR: (작성 예정)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/344
 - 브랜치: docs/229-glossary-market-regime
 - 작업 기간: 2026-12-21 ~ 2026-12-21
 - 에픽: #221
@@ -36,7 +36,8 @@
 
 ## 회고
 
-(PR 후 작성)
+- 제안: 구현 전 용어를 GLOSSARY 에 먼저 넣을 때 "(#NNN 구현 중)" 표시를 구현 PR 에서 지우도록 `issue-start.md` 나 구현 이슈 본문에 한 줄 남기면 표시가 남아 버리는 일을 막을 수 있다. (제안만, 고치지 않음)
+- 제기하지 않음: 없음
 
 ## 진행 이력
 
@@ -45,3 +46,4 @@
 | 멈춤 시각 | 이유 | 다시 시작 시각 |
 |---|---|---|
 - 2026-12-21 22:55 GLOSSARY 네 절 작성, ruff·pytest 통과
+- 2026-12-21 23:00 PR #344 올림, 사용자 지시 대기
