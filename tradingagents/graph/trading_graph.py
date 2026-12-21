@@ -247,7 +247,7 @@ class TradingAgentsGraph:
         trade_date = _validate_trade_date(trade_date)
 
         with run_config(self.config), \
-                self.checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
+                self._checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
             return self._run_graph(
                 company_name, trade_date, asset_type=asset_type,
                 checkpoint_thread_id=thread_id_value, portfolio=portfolio,
@@ -262,13 +262,13 @@ class TradingAgentsGraph:
         ``done`` 은 나오지 않는다. 저장 규칙이 따로 있는 호출처는 ``save=False`` 로
         실행하고 ``save_reports`` 를 직접 부를 수 있다 (CLI 는 저장 질문 뒤에, 백테스트는 ``propagate``).
 
-        ``on_step(messages, state)`` 를 주면 ``stream_run`` 의 한 걸음마다 부른다 (CLI 라이브 화면,
+        ``on_step(messages, state)`` 를 주면 ``_stream_run`` 의 한 걸음마다 부른다 (CLI 라이브 화면,
         #267). 이때 최종 상태는 걸음들의 상태를 합친 것이다. 체크포인트를 쓰면 ``run_start``
         이벤트에 ``resumed`` (이어서 실행하는지)가 붙는다.
         """
         trade_date = _validate_trade_date(trade_date)
         with run_config(self.config), \
-                self.checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
+                self._checkpoint_scope(company_name, trade_date, asset_type, portfolio) as thread_id_value:
             # 진행 콜백이 있으면 debug 가 아니어도 노드 이벤트를 낸다. done 은 저장 뒤에.
             final_state, rating = self._run_graph(
                 company_name, trade_date, asset_type=asset_type,
@@ -283,16 +283,14 @@ class TradingAgentsGraph:
         self._emit_progress({"type": "done", "decision": rating})
         return RunResult(final_state, rating, report_path)
 
-    def begin_checkpoint(self, company_name, trade_date, asset_type: str = "stock", portfolio=None) -> str | None:
+    def _begin_checkpoint(self, company_name, trade_date, asset_type: str = "stock", portfolio=None) -> str | None:
         """Recompile the graph with a per-ticker checkpointer and return the
         ``thread_id`` to inject into the stream/invoke ``config`` (or ``None``
         when checkpointing is disabled).
 
-        Pair every call with :meth:`end_checkpoint` in a ``finally``. Both
-        ``propagate`` (via :meth:`checkpoint_scope`) and the CLI stream path use
-        this so ``--checkpoint`` actually resumes (#1249); previously the setup
-        lived only inside ``propagate`` and the CLI streamed the checkpointer-less
-        graph, making the flag a no-op.
+        Pair every call with :meth:`_end_checkpoint` in a ``finally``; ``propagate``
+        and ``run`` both go through :meth:`_checkpoint_scope`, so ``--checkpoint``
+        resumes whichever entry point started the run (#1249, #267).
         """
         self._resuming = False
         if not self.config.get("checkpoint_enabled"):
@@ -312,7 +310,7 @@ class TradingAgentsGraph:
             logger.info("Starting fresh for %s on %s", company_name, trade_date)
         return thread_id(company_name, str(trade_date), signature)
 
-    def checkpoint_input(self, init_state):
+    def _checkpoint_input(self, init_state):
         """The value to stream/invoke: ``None`` to resume an existing checkpoint,
         else the initial state for a fresh run.
 
@@ -322,7 +320,7 @@ class TradingAgentsGraph:
         """
         return None if self._resuming else init_state
 
-    def end_checkpoint(self):
+    def _end_checkpoint(self):
         """Restore the plain uncheckpointed graph after a checkpointed run."""
         if self._checkpointer_ctx is not None:
             self._checkpointer_ctx.__exit__(None, None, None)
@@ -331,14 +329,14 @@ class TradingAgentsGraph:
         self._resuming = False
 
     @contextmanager
-    def checkpoint_scope(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
-        """Context-manager form of begin/end_checkpoint for the propagate path."""
+    def _checkpoint_scope(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
+        """Context-manager form of begin/_end_checkpoint for the propagate path."""
         try:
-            yield self.begin_checkpoint(company_name, trade_date, asset_type, portfolio)
+            yield self._begin_checkpoint(company_name, trade_date, asset_type, portfolio)
         finally:
-            self.end_checkpoint()
+            self._end_checkpoint()
 
-    def clear_checkpoint_on_success(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
+    def _clear_checkpoint_on_success(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
         """Drop a completed run's checkpoint so a later run starts fresh (#1249)."""
         if self.config.get("checkpoint_enabled"):
             clear_checkpoint(
@@ -385,8 +383,8 @@ class TradingAgentsGraph:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return Path(self.config["results_dir"]) / "reports" / f"{safe_ticker_component(ticker)}_{stamp}"
 
-    def create_run_state(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
-        """Build a run's initial state; propagate() and the CLI both start here.
+    def _create_run_state(self, company_name, trade_date, asset_type: str = "stock", portfolio=None):
+        """Build a run's initial state; every run (propagate() and run()) starts here.
 
         Injects the resolved instrument identity for every agent (#814). The
         memory log's lessons are not here: the graph's Memory Log step settles
@@ -456,9 +454,9 @@ class TradingAgentsGraph:
             return settlement.settle_all_pending(self.memory_log, self.reflector, self.config, wait=wait,
                                                  ticker=ticker, other_limit=other_limit)
 
-    def record_decision(self, company_name, trade_date, final_state):
+    def _record_decision(self, company_name, trade_date, final_state):
         """Record a finished run: its state log, and its decision in the memory log
-        for reflection on the next same-ticker run. propagate() and the CLI both end here."""
+        for reflection on the next same-ticker run. Every run (propagate() and run()) ends here."""
         self._log_state(trade_date, final_state)
         decision = final_state.get("final_trade_decision")
         if not decision:
@@ -481,18 +479,18 @@ class TradingAgentsGraph:
         """
         if stream is None:
             stream = self.debug
-        init_agent_state = self.create_run_state(company_name, trade_date, asset_type, portfolio)
+        init_agent_state = self._create_run_state(company_name, trade_date, asset_type, portfolio)
         # 도구 실행 통계 등 그래프 실행 콜백 (CLI, #267). 없으면 지금과 같은 인자.
         args = (self.propagator.get_graph_args(callbacks=tool_callbacks) if tool_callbacks
                 else self.propagator.get_graph_args())
 
-        # Inject the checkpoint thread_id (from checkpoint_scope) so the same
+        # Inject the checkpoint thread_id (from _checkpoint_scope) so the same
         # ticker+date+graph-shape resumes; a different one starts fresh (#1089).
         if checkpoint_thread_id is not None:
             args.setdefault("config", {}).setdefault("configurable", {})["thread_id"] = checkpoint_thread_id
 
         # None resumes an existing checkpoint; init_agent_state starts fresh (#1249).
-        graph_input = self.checkpoint_input(init_agent_state)
+        graph_input = self._checkpoint_input(init_agent_state)
         start = {"type": "run_start", "ticker": company_name, "trade_date": str(trade_date)}
         if checkpoint_thread_id is not None:   # 체크포인트를 쓸 때만: 이어서 실행하는지 (#267)
             start["resumed"] = self._resuming
@@ -500,9 +498,9 @@ class TradingAgentsGraph:
         # Stream task completions in execution order. State updates only build
         # final_state; they must not synthesize additional completion events.
         if on_step is not None:
-            # CLI 라이브 화면 (#267): stream_run 의 걸음마다 넘기고, 상태 걸음을 합쳐 최종 상태로.
+            # CLI 라이브 화면 (#267): _stream_run 의 걸음마다 넘기고, 상태 걸음을 합쳐 최종 상태로.
             final_state = {}
-            for messages, chunk in self.stream_run(graph_input, **args):
+            for messages, chunk in self._stream_run(graph_input, **args):
                 on_step(messages, chunk)
                 if chunk is not None:
                     final_state.update(chunk)
@@ -548,10 +546,10 @@ class TradingAgentsGraph:
         else:
             final_state = self.graph.invoke(graph_input, **args)
 
-        self.record_decision(company_name, trade_date, final_state)
+        self._record_decision(company_name, trade_date, final_state)
 
         # Clear checkpoint on successful completion to avoid stale state.
-        self.clear_checkpoint_on_success(company_name, trade_date, asset_type, portfolio)
+        self._clear_checkpoint_on_success(company_name, trade_date, asset_type, portfolio)
 
         rating = run_rating(final_state)
         if finish:
@@ -633,7 +631,7 @@ class TradingAgentsGraph:
                             "result": result,
                         }
                         # tasks 모드의 result 도 하위 state/message 참고용으로
-                        # 반환 — 기존 stream_run 과 호환 위해.
+                        # 반환 — 기존 _stream_run 과 호환 위해.
                         if isinstance(result, dict):
                             report = {
                                 k: v for k, v in result.items()
@@ -658,7 +656,7 @@ class TradingAgentsGraph:
         finally:
             context.run(stream.close)
 
-    def stream_run(self, graph_input, **args):
+    def _stream_run(self, graph_input, **args):
         """Stream a run as ``(messages, state)`` pairs.
 
         ``messages`` are the agents' messages, the analysts' included. ``state``
