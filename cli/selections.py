@@ -6,7 +6,6 @@ analysts/depth/model/effort 만 고르면 됩니다 — 백엔드 URL, 지역, A
 단계가 전부 사라졌습니다.
 """
 
-import datetime
 import os
 from pathlib import Path
 
@@ -30,6 +29,7 @@ from cli.prompts import (
     select_research_depth,
     select_shallow_thinking_agent,
 )
+from tradingagents.dataflows.date_window import get_current_date
 from tradingagents.default_config import DEFAULT_CONFIG
 
 
@@ -129,7 +129,7 @@ def _prompt_selections(prefs, flags):
         analysis_date = _from_flag(parse_analysis_date, flags["date"])
         console.print(f"[green]✓ --date 플래그에서 분석일:[/green] {analysis_date}")
     else:
-        default_date = datetime.datetime.now().strftime("%Y-%m-%d")
+        default_date = get_current_date()
         console.print(
             create_question_box(
                 "2단계: 분석일",
@@ -252,7 +252,7 @@ def get_analysis_date():
     """사용자 입력에서 분석 날짜를 받음."""
     while True:
         date_str = typer.prompt(
-            "", default=datetime.datetime.now().strftime("%Y-%m-%d")
+            "", default=get_current_date()
         )
         try:
             return parse_analysis_date(date_str)

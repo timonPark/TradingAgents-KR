@@ -31,7 +31,7 @@ from tradingagents.agents.rating import (
     display_rating,
     rating_direction,
 )
-from tradingagents.dataflows.date_window import get_current_date
+from tradingagents.dataflows.date_window import get_current_date, validate_analysis_date
 from tradingagents.dataflows.krx_calendar import is_trading_day
 from tradingagents.dataflows.symbols import safe_ticker_component
 from tradingagents.graph.trading_graph import TradingAgentsGraph
@@ -72,12 +72,9 @@ def iter_grid(start_date: str, end_date: str, every_n_days: int = 1) -> list[str
 def _canonical(date: str) -> datetime:
     """Parse a grid bound, rejecting anything the run date would also reject."""
     try:
-        parsed = datetime.strptime(str(date), "%Y-%m-%d")
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"grid dates must be in YYYY-MM-DD format, got {date!r}") from exc
-    if parsed.strftime("%Y-%m-%d") != str(date):
-        raise ValueError(f"grid dates must be in YYYY-MM-DD format, got {date!r}")
-    return parsed
+        return datetime.strptime(validate_analysis_date(date, allow_future=True), "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"grid dates must be in YYYY-MM-DD format, got {date!r}") from None
 
 
 def _alpha(entry: dict) -> float | None:
