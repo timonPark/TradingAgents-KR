@@ -1,7 +1,7 @@
 # [#353] 28a. KRX 호출 수 세기를 테스트 fixture 하나로
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/353
-- PR: (작성 전)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/354
 - 브랜치: refactor/353-krx-call-fixture
 - 작업 기간: 2026-12-22
 
