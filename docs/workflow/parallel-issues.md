@@ -4,7 +4,8 @@
 
 ## `open-issue`
 
-- 사용자 수준 커맨드입니다: `~/.claude/commands/open-issue.md`. 저장소에 없으므로, 없으면 사용자에게 알리고 멈춥니다.
+- 사용자 수준 커맨드입니다: `~/.claude/commands/open-issue.md`. 저장소에 같은 이름 사본을 두지 않습니다. 같은 이름이 둘 다 있으면 사용자 수준이 쓰이기 때문입니다 (Claude Code 문서 skills.md, "personal over project", #336). 없으면 사용자에게 알리고 멈춥니다.
+- 인계 메모의 "진행 방식" 에 "`origin/main` 에서 worktree 를 만들고 그 안의 규칙을 따른다" 줄이 들어갑니다 (#336). 메모에 손으로 덧붙이지 않습니다.
 - 하는 일: 이슈와 상위 에픽을 읽어 인계 메모 `.claude/issue-briefs/issue-<번호>.md` 를 쓰고, Wave 새 블록에 그 메모를 첫 지시로 받은 대화형 `claude` 를 띄웁니다.
 - Wave 밖(`wsh` 없음)이면 블록을 띄우지 않고 실행할 명령을 사용자에게 보여 줍니다.
 
