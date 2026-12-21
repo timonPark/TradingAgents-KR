@@ -49,3 +49,9 @@ risk:low — ① 파급 범위: 이후 모든 커밋·PR 본문 작성 방식. �
 ## 회고
 
 - 제안: `docs/workflow/worktree.md` "검사와 실행" 에 worktree 의 `web/node_modules` 가 없다는 점과 리뷰 서버 문서 링크를 더하면, 웹을 만지는 이슈가 worktree 에서 처음 막히는 지점을 줄일 수 있다. 제기하지 않음 (#298 문서 범위라 이 이슈에서 고치지 않음).
+
+## 머지 충돌 해결 (2026-12-21)
+
+- #320·#313 머지 뒤 `CLAUDE.md` §2 에서 충돌. 이 PR 은 PR 템플릿 5줄을 새 양식 1줄과 리뷰 서버 1줄로 바꿨고, main 은 그 아래 두 줄을 "PR 을 올리면 멈춤"(#320) 과 에픽 닫기 규칙(#313) 으로 바꿨다
+- 해결: `git merge origin/main`. 이 PR 의 PR 양식·리뷰 서버 두 줄과 main 의 "PR 을 올리면 멈춤"·에픽 닫기 두 줄을 모두 살리고, 옛 템플릿 5줄과 옛 두 줄은 뺐다
+- 해결 뒤 검사: `ruff` 통과, `pytest tests` 1480 passed, 26 deselected (`-m "not integration"`). `CLAUDE.md` 193줄
