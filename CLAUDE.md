@@ -43,7 +43,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   - 변경 요약
   - 테스트 수행 결과 (`pytest`, `ruff` 통과 여부)
   - `code_artifact.md` 계획과 **달라진 지점이 있다면 이유**
-- 사용자가 리뷰/머지하기 전까지 **같은 브랜치를 계속 다듬지 않고, 다음 이슈로 넘어갑니다** (리뷰 피드백 수신 전까지 다른 에픽/서브태스크 진행).
+- **PR 을 올리면 멈추고 사용자 지시를 기다립니다.** 같은 브랜치를 더 다듬지도 다음 이슈를 시작하지도 않습니다. 승인은 그 말이 가리킨 일 하나에만 해당하고, 다음 이슈는 따로 지시를 받습니다. 멈추는 곳 목록: [`docs/workflow/progress-log.md`](docs/workflow/progress-log.md).
 - 에픽의 마지막 하위 이슈 PR 이 머지되면 에픽 본문 체크리스트를 `- [x] #NN` 으로 갱신하고, 에픽 완료 조건을 하나씩 확인해 결과를 알립니다. 모두 채워졌으면 에픽을 닫고(`gh issue close`), 못 채운 조건이 있으면 열어 둡니다. 그 뒤, 또는 사용자가 `/structure` 를 부르면 구조 점검을 합니다: 코드 전체에서 깊게 만들 후보를 찾아 추천과 함께 보고하고, 코드는 고치지 않습니다. 고른 후보만 `refactor` 이슈로 등록합니다. 구조 점검에서 나온 에픽이면 점검 전에 그 점검 날짜를 알리고 지시를 기다립니다. 절차: [`docs/workflow/structure-review.md`](docs/workflow/structure-review.md).
 
 ### 3. 작업 이력 기록 (`work_history/`)
@@ -65,9 +65,7 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 
   ## 수행한 변경
 
-  - `tradingagents/llm_clients/claude_code_client.py` 신규 (XXX줄)
-  - `tradingagents/llm_clients/factory.py` 수정 (claude-code 분기 추가)
-  - ...
+  - `tradingagents/llm_clients/claude_code_client.py` 신규 (XXX줄), `factory.py` 수정 (claude-code 분기 추가)
 
   ## 설계 결정 변경 사항
 
@@ -75,9 +73,8 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
 
   ## 검증 결과
 
-  - `pytest tests/test_claude_code_client.py` — 전부 통과
+  - `pytest tests/test_claude_code_client.py`, `ruff check tradingagents` — 통과
   - 수동 smoke: `claude -p "..."` 응답 정상
-  - `ruff check tradingagents` — 통과
 
   ## 다음 작업 핸드오프
 
@@ -86,6 +83,10 @@ TradingAgents-KR 포크를 위한 Claude Code 작업 지침서. 이 디렉터리
   ## 회고
 
   (작업 환경 개선 제안 또는 "없음", 그리고 "제기하지 않음")
+
+  ## 진행 이력 (`- 2026-11-02 10:05 계획 확정` 처럼 단계마다 끝에 더함, 양식: docs/workflow/progress-log.md)
+  | 멈춤 시각 | 이유 | 다시 시작 시각 |
+  |---|---|---|
   ```
 - `work_history/` 는 `.gitignore` 대상이 **아님**. PR 과 함께 머지합니다.
 - PR 을 올린 뒤 "회고" 절에 작업 환경(문서·규칙·검사·도구)을 되돌아본 제안을 씁니다. 제안만 하고 고치지 않습니다. PR 을 보고할 때 회고 제안을 보여 주고 이슈로 등록할지 묻습니다. 에이전트의 잘못된 행동은 `work_history/mistakes.md` 에 쌓고, 작업 규칙을 바꾸는 이슈는 관련 항목이 막히는지 채점합니다. 절차: [`docs/workflow/retrospective.md`](docs/workflow/retrospective.md).
