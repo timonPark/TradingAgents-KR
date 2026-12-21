@@ -1,7 +1,7 @@
 # [#231] 리포트 인용 종가와 사전조회 종가 비교
 
 - 이슈: https://github.com/timonPark/TradingAgents-KR/issues/231
-- PR: (PR 생성 후 기입)
+- PR: https://github.com/timonPark/TradingAgents-KR/pull/343
 - 브랜치: feat/231-close-price-check
 - 작업 기간: 2026-12-21
 
